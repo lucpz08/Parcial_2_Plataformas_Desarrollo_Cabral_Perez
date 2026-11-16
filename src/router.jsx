@@ -4,24 +4,26 @@ import { RequireAuth } from '@/components/auth/RequireAuth'
 import { AuthLayout } from '@/components/layout/AuthLayout/AuthLayout'
 import { AppLayout } from '@/components/layout/AppLayout/AppLayout'
 import { ROLES } from '@/data/constants'
-import { CatalogAdminPage } from '@/pages/admin/CatalogAdminPage/CatalogAdminPage'
-import { ModerationPage } from '@/pages/admin/ModerationPage/ModerationPage'
-import { AdminUsersPage } from '@/pages/admin/AdminUsersPage/AdminUsersPage'
-import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage/AdminDashboardPage'
-import { AlbumPage } from '@/pages/album/AlbumPage/AlbumPage'
-import { CatalogPage } from '@/pages/album/CatalogPage/CatalogPage'
-import { ValuationPage } from '@/pages/album/ValuationPage/ValuationPage'
-import { ChatsPage } from '@/pages/chats/ChatsPage/ChatsPage'
-import { ExplorePage } from '@/pages/explore/ExplorePage/ExplorePage'
-import { ListingDetailPage } from '@/pages/explore/ListingDetailPage/ListingDetailPage'
 import { LoginPage } from '@/pages/auth/LoginPage/LoginPage'
-import { RegisterPage } from '@/pages/auth/RegisterPage/RegisterPage'
-import { MatchesPage } from '@/pages/matches/MatchesPage/MatchesPage'
-import { PublishPage } from '@/pages/publish/PublishPage/PublishPage'
-import { EditProfilePage } from '@/pages/profile/EditProfilePage/EditProfilePage'
-import { ProfilePage } from '@/pages/profile/ProfilePage/ProfilePage'
 import { NotFoundPage, RouteErrorPage } from '@/pages/NotFoundPage/NotFoundPage'
-import { UiKitPage } from '@/pages/UiKitPage/UiKitPage'
+import { lazyPage } from '@/utils/lazyPage'
+
+const RegisterPage = lazyPage(() => import('@/pages/auth/RegisterPage/RegisterPage'), 'RegisterPage')
+const ExplorePage = lazyPage(() => import('@/pages/explore/ExplorePage/ExplorePage'), 'ExplorePage')
+const ListingDetailPage = lazyPage(() => import('@/pages/explore/ListingDetailPage/ListingDetailPage'), 'ListingDetailPage')
+const ProfilePage = lazyPage(() => import('@/pages/profile/ProfilePage/ProfilePage'), 'ProfilePage')
+const EditProfilePage = lazyPage(() => import('@/pages/profile/EditProfilePage/EditProfilePage'), 'EditProfilePage')
+const PublishPage = lazyPage(() => import('@/pages/publish/PublishPage/PublishPage'), 'PublishPage')
+const AlbumPage = lazyPage(() => import('@/pages/album/AlbumPage/AlbumPage'), 'AlbumPage')
+const CatalogPage = lazyPage(() => import('@/pages/album/CatalogPage/CatalogPage'), 'CatalogPage')
+const ValuationPage = lazyPage(() => import('@/pages/album/ValuationPage/ValuationPage'), 'ValuationPage')
+const MatchesPage = lazyPage(() => import('@/pages/matches/MatchesPage/MatchesPage'), 'MatchesPage')
+const ChatsPage = lazyPage(() => import('@/pages/chats/ChatsPage/ChatsPage'), 'ChatsPage')
+const AdminDashboardPage = lazyPage(() => import('@/pages/admin/AdminDashboardPage/AdminDashboardPage'), 'AdminDashboardPage')
+const AdminUsersPage = lazyPage(() => import('@/pages/admin/AdminUsersPage/AdminUsersPage'), 'AdminUsersPage')
+const ModerationPage = lazyPage(() => import('@/pages/admin/ModerationPage/ModerationPage'), 'ModerationPage')
+const CatalogAdminPage = lazyPage(() => import('@/pages/admin/CatalogAdminPage/CatalogAdminPage'), 'CatalogAdminPage')
+const UiKitPage = lazyPage(() => import('@/pages/UiKitPage/UiKitPage'), 'UiKitPage')
 
 export const router = createBrowserRouter([
   {

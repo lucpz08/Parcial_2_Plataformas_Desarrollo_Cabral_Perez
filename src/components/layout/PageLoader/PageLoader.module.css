@@ -1,0 +1,6 @@
+.loader {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+  animation: fade-in 400ms var(--ease-out) 150ms both;
+}

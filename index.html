@@ -13,6 +13,15 @@
       rel="stylesheet"
     />
     <title>Riolup TCG</title>
+    <script>
+      try {
+        const preference = JSON.parse(localStorage.getItem('riolup-tcg:pref:theme') ?? '"system"')
+        const dark = preference === 'dark' || (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      } catch {
+        document.documentElement.dataset.theme = 'light'
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

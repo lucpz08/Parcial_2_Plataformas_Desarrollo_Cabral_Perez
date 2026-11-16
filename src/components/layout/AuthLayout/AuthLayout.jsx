@@ -1,8 +1,11 @@
+import { Suspense } from 'react'
 import { Outlet } from 'react-router'
 import { MessageCircle, ShieldCheck, Star } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { cardsService } from '@/services/cards'
 import { Logo } from '../Logo/Logo'
+import { PageLoader } from '../PageLoader/PageLoader'
+import { ThemeToggle } from '../ThemeToggle/ThemeToggle'
 import styles from './AuthLayout.module.css'
 
 const SHOWCASE_CARDS = ['base1-2', 'base1-4', 'swsh7-215']
@@ -45,11 +48,14 @@ export function AuthLayout() {
       </aside>
 
       <main className={styles.content}>
+        <ThemeToggle className={styles.themeToggle} />
         <div className={styles.mobileLogo}>
           <Logo to="/explorar" />
         </div>
         <div className={styles.formWrapper}>
-          <Outlet />
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
     </div>

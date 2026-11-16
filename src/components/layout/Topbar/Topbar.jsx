@@ -4,6 +4,7 @@ import { LogIn, Menu, Search, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { NotificationsMenu } from '../NotificationsMenu/NotificationsMenu'
+import { ThemeToggle } from '../ThemeToggle/ThemeToggle'
 import { UserMenu } from '../UserMenu/UserMenu'
 import styles from './Topbar.module.css'
 
@@ -37,6 +38,7 @@ export function Topbar({ onMenuClick }) {
       </form>
 
       <div className={styles.actions}>
+        <ThemeToggle />
         {user ? (
           <>
             <NotificationsMenu />
