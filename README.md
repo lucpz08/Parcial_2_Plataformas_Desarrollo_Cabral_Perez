@@ -1,36 +1,44 @@
 # Riolup TCG — Frontend
 
 Single-page application para comprar, vender e intercambiar cartas coleccionables entre coleccionistas.
-Parcial 2 de Plataformas de Desarrollo (comisión ACN4AP) — Cabral, Pérez.
+Final de Plataformas de Desarrollo (comisión ACN4BV) — Cabral, Pérez.
 
-Construida solo con tecnologías de frontend: **HTML, CSS y JavaScript** (React + Vite).
-No hay backend: los datos iniciales están hardcodeados en `src/data/seed` y todos los cambios se guardan en el `localStorage` del navegador.
+Construida con React + Vite. Todos los datos que muestra vienen de la API de la carpeta `backend/`
+(Express + MariaDB): el frontend no guarda datos propios, solo la sesión y las preferencias de la interfaz.
 
 ## Cómo correrlo
 
-Requiere Node.js 20 o superior.
+Requiere Node.js 20 o superior y la API de `backend/` corriendo (ver su README).
 
 ```bash
 npm install
-npm run dev      # servidor de desarrollo en http://localhost:5173
-npm run build    # genera la carpeta dist/ con HTML, CSS y JS compilados
-npm run preview  # sirve el build en http://localhost:4173
-npm run lint     # análisis estático con oxlint
+cp .env.example .env   # dirección de la API
+npm run dev            # servidor de desarrollo en http://localhost:5173
+npm run build          # genera la carpeta dist/ con HTML, CSS y JS compilados
+npm run preview        # sirve el build en http://localhost:4173
+npm run lint           # análisis estático con oxlint
 ```
 
 ## Conexión con la API
 
-El frontend consume la API de la carpeta `backend/`, que tiene que estar corriendo. La dirección se
-configura en el archivo `.env` (hay un ejemplo en `.env.example`):
+La dirección de la API se configura en el archivo `.env`:
 
 ```env
 VITE_API_URL=http://localhost:8888/api
 ```
 
-La sesión guarda el access token y el refresh token en el navegador (`localStorage` si se marca
-"Recordarme", `sessionStorage` si no). Cuando el access token vence, el cliente pide uno nuevo con el
-refresh token y repite la petición sin que el usuario lo note. Si la sesión ya no es válida (contraseña
-cambiada, cuenta suspendida o refresh token vencido), se cierra y se avisa con un mensaje.
+- **Sesión:** el login guarda el access token y el refresh token (`localStorage` si se marca
+  "Mantener la sesión iniciada", `sessionStorage` si no). El cliente manda el access token como
+  `Authorization: Bearer` en cada pedido.
+- **Renovación automática:** cuando el access token vence, el cliente pide uno nuevo con el refresh token
+  y repite el pedido sin que el usuario lo note. Si varios pedidos vencen a la vez, renueva una sola vez.
+- **Fin de la sesión:** si la sesión deja de ser válida (contraseña cambiada, cuenta suspendida o refresh
+  token vencido), se cierra y se avisa con un mensaje.
+- **Datos al día:** después de cada acción la pantalla vuelve a pedir sus datos. Los contadores del menú,
+  las notificaciones y los chats además consultan la API cada pocos segundos, así se ven los mensajes y
+  avisos de otros usuarios sin recargar.
+- **Carga y errores:** cada pantalla muestra un indicador mientras carga y, si la API falla o está apagada,
+  un mensaje con el botón "Reintentar".
 
 ## Cómo correr el build (`dist`)
 
@@ -38,20 +46,17 @@ cambiada, cuenta suspendida o refresh token vencido), se cierra y se avisa con u
 **abrir `dist/index.html` con doble clic muestra la página en blanco**, porque los navegadores bloquean
 los módulos de JavaScript cargados desde `file://`.
 
-Desde la carpeta `frontend`, con cualquiera de estas dos opciones:
-
 ```bash
-npm run build        # genera dist/ (si todavía no existe)
+npm run build        # genera dist/
 npm run preview      # la sirve en http://localhost:4173
 ```
 
 ```bash
-npx serve -s dist    # la sirve en http://localhost:3000 (la primera vez pide instalar "serve": responder y)
+npx serve -s dist    # la sirve en http://localhost:3000
 ```
 
-Si se recibió solo la carpeta `dist`, sin `frontend`, alcanza con tener Node.js instalado y correr
-`npx serve -s dist` desde la carpeta que la contiene. El flag `-s` hace que todas las rutas
-(por ejemplo `/explorar` o `/admin`) carguen `index.html`, como necesita una SPA.
+La dirección de la API queda fija en el build con el valor de `VITE_API_URL` al momento de compilar, y la
+API tiene que aceptar ese origen (variable `FRONTEND_URL` del backend).
 
 ## Usuarios de prueba
 
@@ -65,8 +70,8 @@ Si se recibió solo la carpeta `dist`, sin `frontend`, alcanza con tener Node.js
 | Coleccionista | tomi@riolup.com | demo123 | Tiene publicaciones denunciadas |
 | Coleccionista suspendida | juli@riolup.com | demo123 | No puede ingresar |
 
-En la pantalla de login hay accesos de un clic para el admin y para Mati. Desde el menú del usuario,
-"Restablecer datos de demo" vuelve todo al estado inicial.
+En la pantalla de login hay accesos de un clic para el admin y para Mati. Para volver a los datos
+de prueba se corre `npm run db:setup` en `backend/`.
 
 ## Roles
 
@@ -76,15 +81,18 @@ En la pantalla de login hay accesos de un clic para el admin y para Mati. Desde 
   gestión de usuarios (alta, edición, roles, suspensión y baja), moderación (verificación de cartas,
   denuncias, alertas de precio y reservas demoradas) y gestión del catálogo.
 
+Las rutas del panel están protegidas en el frontend (`RequireAuth` con rol) y, sobre todo, en la API:
+un coleccionista que llama a `/api/admin` recibe `403`.
+
 ## Funcionalidades
 
 | Área | Rutas | Qué se puede hacer |
 |---|---|---|
-| Cuenta | `/login`, `/registro`, `/perfil`, `/perfil/editar` | Ingreso con "recordarme", registro en dos pasos, perfil público y edición de datos y contraseña |
-| Mercado | `/explorar`, `/explorar/:id` | Filtros por intención, provincia, precio, estado y verificación guardados en la URL; detalle con reserva, cancelación y cierre de la transacción |
-| Colección | `/album`, `/album/catalogo`, `/album/valuacion` | Álbum tipo carpeta o grilla, catálogo para sumar cartas, pedido de verificación y valuación según estado |
+| Cuenta | `/login`, `/registro`, `/perfil`, `/perfil/editar` | Ingreso con "recordarme", registro en dos pasos con usuario disponible en vivo, perfil público y edición de datos y contraseña |
+| Mercado | `/explorar`, `/explorar/:id` | Filtros por intención, provincia, precio, estado y verificación guardados en la URL; detalle con reserva, cancelación, cierre de la transacción y denuncia |
+| Colección | `/album`, `/album/catalogo`, `/album/valuacion` | Álbum tipo carpeta o grilla, catálogo con el mercado de cada carta, pedido de verificación y valuación según estado |
 | Publicar | `/publicar` | Publicación individual o en lote desde el álbum, búsquedas de cartas y edición con vista previa en vivo |
-| Comunidad | `/chats`, `/coincidencias`, `/usuarios/:id` | Chat con leídos y respuestas rápidas, cruce entre búsquedas y publicaciones, reseñas con estrellas y etiquetas |
+| Comunidad | `/chats`, `/coincidencias`, `/usuarios/:id` | Chat con leídos y mensajes nuevos sin recargar, cruce entre búsquedas y publicaciones, reseñas con estrellas y etiquetas |
 | Administración | `/admin`, `/admin/usuarios`, `/admin/moderacion`, `/admin/catalogo` | Métricas con gráficos accesibles, ABM de usuarios, moderación y ABM del catálogo con ajuste masivo de precios |
 
 Además: notificaciones en la campana, modo oscuro persistente, diseño responsive y carga de cada pantalla bajo demanda.
@@ -100,18 +108,20 @@ src/
 │   ├── layout/     # Sidebar, topbar, menús y layouts de página
 │   ├── listings/   # Tarjeta y etiquetas de publicaciones
 │   ├── reviews/    # Calificación de transacciones
-│   └── ui/         # Componentes base (Button, Input, Modal, Tabs, ...)
+│   └── ui/         # Componentes base (Button, Input, Modal, Tabs, ErrorState, ...)
 ├── context/        # Sesión, notificaciones emergentes y tema
-├── data/           # Constantes y datos iniciales (seed)
-├── hooks/          # Hooks personalizados
+├── data/           # Constantes (provincias, estados, etiquetas)
+├── hooks/          # useApi, useLiveApi, useAuth y otros hooks
 ├── pages/          # Una carpeta por pantalla, con sus subcomponentes
-├── services/       # Reglas de negocio y acceso a datos en localStorage
+├── services/
+│   ├── api/        # Cliente HTTP (tokens y renovación) y un módulo por recurso de la API
+│   └── auth.js     # Login, registro y sesión
 ├── styles/         # Tokens de diseño y CSS global
 └── utils/          # Formatos, validaciones y utilidades
 ```
 
-Las pantallas nunca leen el `localStorage` directamente: llaman a los servicios de `src/services`, que validan
-las reglas de negocio y avisan a React de cada cambio. Así la interfaz se actualiza sola, incluso entre pestañas.
+Las pantallas no llaman a `fetch` directamente: usan los módulos de `src/services/api` a través de los
+hooks `useApi` (carga, error y recarga) y `useLiveApi` (además se actualiza solo).
 
 ## Tecnologías
 
