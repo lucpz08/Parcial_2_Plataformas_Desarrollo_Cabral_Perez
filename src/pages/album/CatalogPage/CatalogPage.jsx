@@ -2,21 +2,19 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowLeft, Search, SearchX } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
-import { Button, Chip, EmptyState, Input, Select } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Button, Chip, EmptyState, ErrorState, Input, Select } from '@/components/ui'
 import { CARD_TYPES } from '@/data/constants'
-import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
+import { useApi } from '@/hooks/useApi'
 import { useToast } from '@/hooks/useToast'
-import { cardsService } from '@/services/cards'
-import { collectionService } from '@/services/collection'
+import { cardsApi } from '@/services/api/cards'
+import { collectionApi } from '@/services/api/collection'
 import { pluralize } from '@/utils/format'
 import { AddToAlbumModal } from './AddToAlbumModal'
 import { CatalogCard } from './CatalogCard'
 import styles from './CatalogPage.module.css'
 
 export function CatalogPage() {
-  const { user } = useAuth()
-  useDatabase()
   const toast = useToast()
 
   const [query, setQuery] = useState('')
@@ -24,15 +22,21 @@ export function CatalogPage() {
   const [type, setType] = useState('')
   const [selectedCard, setSelectedCard] = useState(null)
 
-  const sets = cardsService.getSets()
-  const cards = cardsService.search({ query, setId, type })
-  const ownedByCard = collectionService.getByUser(user.id).reduce((totals, item) => {
+  const setsRequest = useApi(() => cardsApi.sets(), [])
+  const search = useApi(() => cardsApi.search({ query, setId, type, withMarket: true }), [query, setId, type])
+  const collection = useApi(() => collectionApi.list(), [])
+  const sets = setsRequest.data ?? []
+  const cards = search.data ?? []
+  const items = collection.data ?? []
+  const ownedByCard = items.reduce((totals, item) => {
     totals[item.cardId] = (totals[item.cardId] ?? 0) + item.quantity
     return totals
   }, {})
 
   function handleAdded(card, { item, merged }) {
     setSelectedCard(null)
+    collection.reload()
+    search.reload()
     toast.success(
       merged ? 'Cantidad actualizada' : 'Carta agregada al álbum',
       merged
@@ -90,9 +94,15 @@ export function CatalogPage() {
         ))}
       </div>
 
-      <p className={styles.count}>{pluralize(cards.length, 'carta encontrada', 'cartas encontradas')}</p>
+      <p className={styles.count}>
+        {search.data === undefined ? 'Buscando cartas...' : pluralize(cards.length, 'carta encontrada', 'cartas encontradas')}
+      </p>
 
-      {cards.length === 0 ? (
+      {search.error ? (
+        <ErrorState error={search.error} onRetry={search.reload} title="No pudimos cargar el catálogo" />
+      ) : search.data === undefined ? (
+        <PageLoader />
+      ) : cards.length === 0 ? (
         <EmptyState
           icon={SearchX}
           title="No encontramos esa carta"
@@ -110,7 +120,7 @@ export function CatalogPage() {
               key={card.id}
               card={card}
               ownedQuantity={ownedByCard[card.id] ?? 0}
-              market={cardsService.getMarketSummary(card.id)}
+              market={card.market}
               onAdd={setSelectedCard}
             />
           ))}
@@ -120,7 +130,7 @@ export function CatalogPage() {
       <AddToAlbumModal
         key={selectedCard?.id}
         card={selectedCard}
-        userId={user.id}
+        items={items}
         onClose={() => setSelectedCard(null)}
         onAdded={handleAdded}
       />

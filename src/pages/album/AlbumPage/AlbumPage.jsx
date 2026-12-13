@@ -2,14 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Library, Plus, SearchX, Wallet } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
-import { Button, ConfirmDialog, EmptyState } from '@/components/ui'
-import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Button, ConfirmDialog, EmptyState, ErrorState } from '@/components/ui'
+import { useApi } from '@/hooks/useApi'
 import { usePersistentState } from '@/hooks/usePersistentState'
 import { useToast } from '@/hooks/useToast'
-import { cardsService } from '@/services/cards'
-import { collectionService } from '@/services/collection'
-import { valuationService } from '@/services/valuation'
+import { cardsApi } from '@/services/api/cards'
+import { collectionApi } from '@/services/api/collection'
 import { pluralize } from '@/utils/format'
 import { AlbumStats } from './AlbumStats'
 import { AlbumToolbar } from './AlbumToolbar'
@@ -20,9 +19,17 @@ import { SelectionBar } from './SelectionBar'
 import { applyFilters, hasActiveFilters, INITIAL_FILTERS } from './albumFilters'
 import styles from './AlbumPage.module.css'
 
+async function loadAlbum() {
+  const [items, stats, valuation, sets] = await Promise.all([
+    collectionApi.list(),
+    collectionApi.stats(),
+    collectionApi.valuation(),
+    cardsApi.sets(),
+  ])
+  return { items, stats: { ...stats, estimatedValue: valuation.total }, sets }
+}
+
 export function AlbumPage() {
-  const { user } = useAuth()
-  useDatabase()
   const navigate = useNavigate()
   const toast = useToast()
 
@@ -32,10 +39,12 @@ export function AlbumPage() {
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [detailId, setDetailId] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
-  const items = collectionService.getByUser(user.id)
-  const stats = { ...collectionService.getStats(user.id), estimatedValue: valuationService.getForUser(user.id).total }
-  const sets = cardsService.getSets()
+  const album = useApi(loadAlbum, [])
+  const items = album.data?.items ?? []
+  const stats = album.data?.stats
+  const sets = album.data?.sets ?? []
   const visibleItems = applyFilters(items, filters)
   const detailItem = items.find((item) => item.id === detailId) ?? null
 
@@ -73,9 +82,20 @@ export function AlbumPage() {
     navigate(`/publicar?items=${publishable.join(',')}`)
   }
 
-  function confirmDelete() {
-    const { removed, blocked } = collectionService.removeMany(pendingDelete)
-    setPendingDelete(null)
+  async function confirmDelete() {
+    setDeleting(true)
+    let result
+    try {
+      result = await collectionApi.removeMany(pendingDelete)
+    } catch (error) {
+      toast.error('No se pudieron eliminar', error.message)
+      return
+    } finally {
+      setDeleting(false)
+      setPendingDelete(null)
+      album.reload()
+    }
+    const { removed, blocked } = result
     setDetailId(null)
     exitSelection()
     if (removed > 0) toast.success(`${pluralize(removed, 'carta eliminada', 'cartas eliminadas')} del álbum`)
@@ -87,10 +107,24 @@ export function AlbumPage() {
     }
   }
 
-  function handleRequestVerification(item) {
-    collectionService.requestVerification(item.id)
-    toast.success('Verificación solicitada', 'Te avisaremos cuando el equipo de Riolup la revise.')
+  async function handleRequestVerification(item) {
+    try {
+      await collectionApi.requestVerification(item.id)
+      toast.success('Verificación solicitada', 'Te avisaremos cuando el equipo de Riolup la revise.')
+    } catch (error) {
+      toast.error('No se pudo solicitar', error.message)
+    }
+    album.reload()
   }
+
+  if (album.error && !album.data) {
+    return (
+      <div className={styles.page}>
+        <ErrorState error={album.error} onRetry={album.reload} title="No pudimos cargar tu álbum" />
+      </div>
+    )
+  }
+  if (!album.data) return <PageLoader />
 
   return (
     <div className={styles.page}>
@@ -192,8 +226,9 @@ export function AlbumPage() {
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}
-        onClose={() => setPendingDelete(null)}
+        onClose={() => !deleting && setPendingDelete(null)}
         onConfirm={confirmDelete}
+        loading={deleting}
         title={`¿Eliminar ${pendingDelete?.length === 1 ? 'esta carta' : `${pendingDelete?.length} cartas`}?`}
         message="Se van a quitar de tu álbum. Esta acción no se puede deshacer."
         confirmLabel="Eliminar"

@@ -6,15 +6,13 @@ import { VerificationBadge } from '@/components/cards/VerificationBadge/Verifica
 import { IntentBadge, ListingStatusBadge } from '@/components/listings/ListingBadges'
 import { ListingCard } from '@/components/listings/ListingCard/ListingCard'
 import { getListingPriceLabel } from '@/components/listings/listingPrice'
-import { Button, EmptyState, Modal } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Button, EmptyState, ErrorState, Modal } from '@/components/ui'
 import { CONDITION_LABELS, LANGUAGE_LABELS } from '@/data/constants'
+import { useApi } from '@/hooks/useApi'
 import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
-import { cardsService } from '@/services/cards'
-import { claimsService } from '@/services/claims'
-import { listingsService } from '@/services/listings'
-import { usersService } from '@/services/users'
+import { listingsApi } from '@/services/api/listings'
 import { cx } from '@/utils/cx'
 import { formatDate, formatRelative } from '@/utils/format'
 import { ListingActions } from './ListingActions'
@@ -50,15 +48,26 @@ function RelatedListings({ title, listings, userId }) {
 
 export function ListingDetailPage() {
   const { listingId } = useParams()
-  useDatabase()
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
   const [zoomed, setZoomed] = useState(false)
 
-  const listing = listingsService.getDetailed(listingId)
-  const visible = Boolean(listing?.card) && (listing.seller?.status === 'activo' || listing.userId === user?.id || isAdmin)
-  useDocumentTitle(visible ? listing.card.name : 'Publicación no encontrada')
+  const { data, error, loading, reload } = useApi(() => listingsApi.get(listingId), [listingId, user?.id])
+  const listing = data && String(data.id) === listingId ? data : null
+  const notFound = error?.status === 404
+  useDocumentTitle(listing ? listing.card.name : notFound ? 'Publicación no encontrada' : 'Publicación')
 
-  if (!visible) {
+  if (error && !notFound) {
+    return (
+      <div className={styles.page}>
+        <BackLink />
+        <ErrorState error={error} onRetry={reload} title="No pudimos cargar la publicación" />
+      </div>
+    )
+  }
+
+  if (!listing && loading) return <PageLoader />
+
+  if (!listing || notFound) {
     return (
       <div className={styles.page}>
         <BackLink />
@@ -76,15 +85,10 @@ export function ListingDetailPage() {
     )
   }
 
-  const { card, seller, collectionItem } = listing
-  const activeClaim = claimsService.getActiveForListing(listing.id)
-  const claimant = activeClaim ? usersService.toPublic(usersService.findById(activeClaim.claimantId)) : null
-  const lastClaim = claimsService.getLastForListing(listing.id)
+  const { card, seller, collectionItem, activeClaim, lastClaim, market, related } = listing
+  const claimant = activeClaim?.claimant ?? null
   const role = getViewerRole(listing, activeClaim, user)
   const price = getListingPriceLabel(listing)
-  const market = cardsService.getMarketSummary(card.id)
-  const related = listingsService.getRelated(listing)
-  const sellerActiveCount = listingsService.search().filter((other) => other.userId === seller.id).length
 
   const details = [
     collectionItem && { label: 'Estado', value: CONDITION_LABELS[collectionItem.condition] },
@@ -168,9 +172,10 @@ export function ListingDetailPage() {
             lastClaim={lastClaim}
             role={role}
             user={user}
+            onChanged={reload}
           />
 
-          <SellerCard seller={seller} activeListings={sellerActiveCount} label={SELLER_LABELS[listing.intent]} />
+          <SellerCard seller={seller} activeListings={seller.activeListings} label={SELLER_LABELS[listing.intent]} />
         </div>
       </div>
 

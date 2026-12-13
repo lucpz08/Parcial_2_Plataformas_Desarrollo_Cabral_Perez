@@ -1,12 +1,13 @@
 import { Link, useNavigate } from 'react-router'
 import { ArrowLeft, PackageX, SearchX } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
-import { Alert, Button, EmptyState } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Alert, Button, EmptyState, ErrorState } from '@/components/ui'
+import { useApi } from '@/hooks/useApi'
 import { useToast } from '@/hooks/useToast'
-import { cardsService } from '@/services/cards'
-import { collectionService } from '@/services/collection'
-import { listingsService } from '@/services/listings'
-import { usersService } from '@/services/users'
+import { cardsApi } from '@/services/api/cards'
+import { collectionApi } from '@/services/api/collection'
+import { listingsApi } from '@/services/api/listings'
 import { pluralize } from '@/utils/format'
 import { ListingForm } from './ListingForm'
 
@@ -19,13 +20,19 @@ function BackButton({ onClick, to, children }) {
   )
 }
 
-function getSeller(user) {
-  return usersService.toPublic(usersService.findById(user.id))
+function LoadingState({ header, request }) {
+  return (
+    <>
+      {header}
+      {request.error ? <ErrorState error={request.error} onRetry={request.reload} /> : <PageLoader />}
+    </>
+  )
 }
 
 export function CollectionMode({ itemIds, user, onPublished, onBack }) {
   const toast = useToast()
-  const items = collectionService.getByUser(user.id)
+  const collection = useApi(() => collectionApi.list(), [])
+  const items = collection.data ?? []
   const selected = itemIds.map((id) => items.find((item) => item.id === id)).filter(Boolean)
   const publishable = selected.filter((item) => item.card && !item.openListing)
   const skipped = itemIds.length - publishable.length
@@ -38,6 +45,8 @@ export function CollectionMode({ itemIds, user, onPublished, onBack }) {
       actions={<BackButton onClick={onBack}>Elegir otras</BackButton>}
     />
   )
+
+  if (collection.data === undefined) return <LoadingState header={header} request={collection} />
 
   if (publishable.length === 0) {
     return (
@@ -59,13 +68,12 @@ export function CollectionMode({ itemIds, user, onPublished, onBack }) {
 
   const entries = publishable.map((item) => ({ key: item.id, card: item.card, collectionItem: item }))
 
-  function handleSubmit(values) {
-    const created = listingsService.publishFromCollection({
-      userId: user.id,
-      entries: entries.map((entry) => ({ collectionItemId: entry.key, price: values.prices[entry.key] })),
+  async function handleSubmit(values) {
+    const created = await listingsApi.publishFromCollection({
       intent: values.intent,
       description: values.description,
       province: values.province,
+      entries: entries.map((entry) => ({ collectionItemId: entry.key, price: values.prices[entry.key] })),
     })
     toast.success(created.length > 1 ? `¡Publicaste ${created.length} cartas!` : '¡Carta publicada!')
     onPublished(created)
@@ -84,7 +92,7 @@ export function CollectionMode({ itemIds, user, onPublished, onBack }) {
         entries={entries}
         allowedIntents={['vender', 'cambiar']}
         initialValues={{ intent: 'vender', prices: {}, description: '', province: user.province ?? '' }}
-        seller={getSeller(user)}
+        seller={user}
         submitLabel={entries.length > 1 ? `Publicar ${entries.length} cartas` : 'Publicar carta'}
         onSubmit={handleSubmit}
         onCancel={onBack}
@@ -93,10 +101,20 @@ export function CollectionMode({ itemIds, user, onPublished, onBack }) {
   )
 }
 
+async function loadWanted(cardId) {
+  const [card, wantedIds] = await Promise.all([
+    cardsApi.get(cardId).catch((error) => {
+      if (error.status === 404) return null
+      throw error
+    }),
+    listingsApi.myWantedCardIds(),
+  ])
+  return { card, alreadyWanted: Boolean(card) && wantedIds.includes(card.id) }
+}
+
 export function WantedMode({ cardId, user, onPublished, onBack }) {
   const toast = useToast()
-  const card = cardsService.findById(cardId)
-  const alreadyWanted = card ? listingsService.hasOpenWanted(user.id, card.id) : false
+  const request = useApi(() => loadWanted(cardId), [cardId])
 
   const header = (
     <PageHeader
@@ -106,6 +124,10 @@ export function WantedMode({ cardId, user, onPublished, onBack }) {
       actions={<BackButton onClick={onBack}>Elegir otra</BackButton>}
     />
   )
+
+  if (request.data === undefined) return <LoadingState header={header} request={request} />
+
+  const { card, alreadyWanted } = request.data
 
   if (!card || !card.active) {
     return (
@@ -121,9 +143,8 @@ export function WantedMode({ cardId, user, onPublished, onBack }) {
     )
   }
 
-  function handleSubmit(values) {
-    const listing = listingsService.createWanted({
-      userId: user.id,
+  async function handleSubmit(values) {
+    const listing = await listingsApi.createWanted({
       cardId: card.id,
       price: values.prices[card.id],
       description: values.description,
@@ -146,7 +167,7 @@ export function WantedMode({ cardId, user, onPublished, onBack }) {
         entries={[{ key: card.id, card, collectionItem: null }]}
         allowedIntents={['busco']}
         initialValues={{ intent: 'busco', prices: {}, description: '', province: user.province ?? '' }}
-        seller={getSeller(user)}
+        seller={user}
         submitLabel="Publicar búsqueda"
         onSubmit={handleSubmit}
         onCancel={onBack}
@@ -158,7 +179,8 @@ export function WantedMode({ cardId, user, onPublished, onBack }) {
 export function EditMode({ listingId, user }) {
   const navigate = useNavigate()
   const toast = useToast()
-  const listing = listingsService.getDetailed(listingId)
+  const request = useApi(() => listingsApi.get(listingId), [listingId])
+  const listing = request.data && String(request.data.id) === listingId ? request.data : null
   const detailPath = `/explorar/${listingId}`
 
   const header = (
@@ -170,7 +192,10 @@ export function EditMode({ listingId, user }) {
     />
   )
 
-  if (!listing || !listing.card || listing.userId !== user.id) {
+  if (request.error && request.error.status !== 404) return <LoadingState header={header} request={request} />
+  if (!listing && request.loading) return <LoadingState header={header} request={request} />
+
+  if (!listing || listing.userId !== user.id) {
     return (
       <>
         {header}
@@ -204,8 +229,8 @@ export function EditMode({ listingId, user }) {
     )
   }
 
-  function handleSubmit(values) {
-    listingsService.edit(listing.id, user.id, {
+  async function handleSubmit(values) {
+    await listingsApi.update(listing.id, {
       intent: values.intent,
       price: values.prices[listing.id],
       description: values.description,
@@ -228,7 +253,7 @@ export function EditMode({ listingId, user }) {
           description: listing.description ?? '',
           province: listing.province ?? '',
         }}
-        seller={getSeller(user)}
+        seller={user}
         submitLabel="Guardar cambios"
         onSubmit={handleSubmit}
         onCancel={() => navigate(detailPath)}

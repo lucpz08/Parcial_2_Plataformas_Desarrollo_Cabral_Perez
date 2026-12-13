@@ -18,6 +18,20 @@ npm run preview  # sirve el build en http://localhost:4173
 npm run lint     # análisis estático con oxlint
 ```
 
+## Conexión con la API
+
+El frontend consume la API de la carpeta `backend/`, que tiene que estar corriendo. La dirección se
+configura en el archivo `.env` (hay un ejemplo en `.env.example`):
+
+```env
+VITE_API_URL=http://localhost:8888/api
+```
+
+La sesión guarda el access token y el refresh token en el navegador (`localStorage` si se marca
+"Recordarme", `sessionStorage` si no). Cuando el access token vence, el cliente pide uno nuevo con el
+refresh token y repite la petición sin que el usuario lo note. Si la sesión ya no es válida (contraseña
+cambiada, cuenta suspendida o refresh token vencido), se cierra y se avisa con un mensaje.
+
 ## Cómo correr el build (`dist`)
 
 `dist/` contiene la aplicación compilada. Para verla hay que servirla con un servidor local;

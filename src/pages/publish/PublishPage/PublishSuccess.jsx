@@ -3,12 +3,10 @@ import { CheckCircle2, Compass, Library, Plus } from 'lucide-react'
 import { ListingCard } from '@/components/listings/ListingCard/ListingCard'
 import { Button } from '@/components/ui'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
-import { listingsService } from '@/services/listings'
 import styles from './PublishPage.module.css'
 
-export function PublishSuccess({ listingIds, onPublishMore }) {
+export function PublishSuccess({ listings, onPublishMore }) {
   useDocumentTitle('Publicación creada')
-  const listings = listingIds.map((id) => listingsService.getDetailed(id)).filter(Boolean)
   const single = listings.length === 1
 
   return (

@@ -4,41 +4,59 @@ import { CheckCircle2, Flag, LogIn, MessageCircle, Pencil, Trash2, Unlock, XCirc
 import { ReviewModal } from '@/components/reviews/ReviewModal/ReviewModal'
 import { ReviewPrompt } from '@/components/reviews/ReviewPrompt/ReviewPrompt'
 import { Alert, Avatar, Button, ConfirmDialog, StarRating } from '@/components/ui'
+import { useApi } from '@/hooks/useApi'
 import { useToast } from '@/hooks/useToast'
-import { chatsService } from '@/services/chats'
-import { claimsService } from '@/services/claims'
-import { feedbackService } from '@/services/feedback'
-import { listingsService } from '@/services/listings'
-import { moderationService } from '@/services/moderation'
+import { chatsApi } from '@/services/api/chats'
+import { claimsApi } from '@/services/api/claims'
+import { listingsApi } from '@/services/api/listings'
 import { formatDate, formatRelative } from '@/utils/format'
 import { CLAIM_COPY } from './claimCopy'
 import { ReportModal } from './ReportModal'
 import styles from './ListingDetailPage.module.css'
 
-export function ListingActions({ listing, activeClaim, claimant, lastClaim, role, user }) {
+export function ListingActions({ listing, activeClaim, claimant, lastClaim, role, user, onChanged }) {
   const navigate = useNavigate()
   const location = useLocation()
   const toast = useToast()
   const [pending, setPending] = useState(null)
+  const [running, setRunning] = useState(false)
+  const [openingChat, setOpeningChat] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const copy = CLAIM_COPY[listing.intent]
   const sellerName = listing.seller.displayName
 
-  function run(action, successMessage) {
+  const canLoadFeedback = Boolean(user && lastClaim?.id && lastClaim.status === 'completed')
+  const feedback = useApi(
+    () => (canLoadFeedback ? claimsApi.feedback(lastClaim.id) : Promise.resolve(null)),
+    [canLoadFeedback, lastClaim?.id, user?.id],
+  )
+  const reviewContext = feedback.data ?? null
+
+  async function run(action, successMessage, afterSuccess) {
+    setRunning(true)
     try {
-      action()
+      await action()
       toast.success(successMessage)
+      afterSuccess?.()
     } catch (error) {
       toast.error(error.message)
     } finally {
+      setRunning(false)
       setPending(null)
+      onChanged()
     }
   }
 
-  function openChat(peerId, claimId = null) {
-    const conversation = chatsService.getOrCreate({ userId: user.id, peerId, listingId: listing.id, claimId })
-    navigate(`/chats/${conversation.id}`)
+  async function openChat(peerId) {
+    setOpeningChat(true)
+    try {
+      const conversation = await chatsApi.open({ peerId, listingId: listing.id })
+      navigate(`/chats/${conversation.id}`)
+    } catch (error) {
+      toast.error('No se pudo abrir el chat', error.message)
+      setOpeningChat(false)
+    }
   }
 
   const dialogs = {
@@ -46,37 +64,34 @@ export function ListingActions({ listing, activeClaim, claimant, lastClaim, role
       title: copy.title,
       message: copy.message(sellerName),
       confirmLabel: copy.label,
-      onConfirm: () => run(() => claimsService.claim(listing.id, user.id), copy.success),
+      onConfirm: () => run(() => claimsApi.claim(listing.id), copy.success),
     },
     cancelClaim: {
       title: '¿Cancelar tu reserva?',
       message: 'La carta vuelve a quedar disponible para otros coleccionistas.',
       confirmLabel: 'Cancelar reserva',
       danger: true,
-      onConfirm: () => run(() => claimsService.cancel(activeClaim.id, user.id), 'Cancelaste la reserva.'),
+      onConfirm: () => run(() => claimsApi.cancel(activeClaim.id), 'Cancelaste la reserva.'),
     },
     release: {
       title: '¿Liberar la reserva?',
       message: `${claimant?.displayName} pierde la reserva y la carta vuelve a estar disponible en Explorar.`,
       confirmLabel: 'Liberar reserva',
       danger: true,
-      onConfirm: () => run(() => claimsService.cancel(activeClaim.id, user.id), 'La publicación volvió a estar disponible.'),
+      onConfirm: () => run(() => claimsApi.cancel(activeClaim.id), 'La publicación volvió a estar disponible.'),
     },
     complete: {
       title: '¿Marcar como completada?',
       message: 'Confirmá solo si ya se concretó el pago o el intercambio. La publicación se cierra definitivamente.',
       confirmLabel: 'Marcar completada',
-      onConfirm: () => {
-        run(() => claimsService.complete(activeClaim.id, user.id), '¡Transacción completada!')
-        setReviewOpen(true)
-      },
+      onConfirm: () => run(() => claimsApi.complete(activeClaim.id), '¡Transacción completada!', () => setReviewOpen(true)),
     },
     close: {
       title: '¿Dar de baja la publicación?',
       message: 'Deja de mostrarse en Explorar. La carta sigue en tu álbum.',
       confirmLabel: 'Dar de baja',
       danger: true,
-      onConfirm: () => run(() => listingsService.close(listing.id, user.id), 'Publicación dada de baja.'),
+      onConfirm: () => run(() => listingsApi.close(listing.id), 'Publicación dada de baja.'),
     },
   }
 
@@ -136,7 +151,7 @@ export function ListingActions({ listing, activeClaim, claimant, lastClaim, role
             <Button icon={CheckCircle2} variant="secondary" onClick={() => setPending('complete')}>
               Marcar completada
             </Button>
-            <Button variant="outline" icon={MessageCircle} onClick={() => openChat(activeClaim.claimantId, activeClaim.id)}>
+            <Button variant="outline" icon={MessageCircle} onClick={() => openChat(activeClaim.claimantId)} loading={openingChat}>
               Ir al chat
             </Button>
           </div>
@@ -171,7 +186,7 @@ export function ListingActions({ listing, activeClaim, claimant, lastClaim, role
           Coordiná con {sellerName} por chat. Si no se concreta, podés cancelar la reserva.
         </Alert>
         <div className={styles.actionsRow}>
-          <Button icon={MessageCircle} onClick={() => openChat(listing.userId, activeClaim.id)}>
+          <Button icon={MessageCircle} onClick={() => openChat(listing.userId)} loading={openingChat}>
             Ir al chat
           </Button>
           <Button variant="ghost" icon={XCircle} onClick={() => setPending('cancelClaim')}>
@@ -189,7 +204,7 @@ export function ListingActions({ listing, activeClaim, claimant, lastClaim, role
           <Alert tone="warning" title="Reservada por otro coleccionista">
             Si la reserva se cancela, vuelve a estar disponible.
           </Alert>
-          <Button variant="outline" icon={MessageCircle} onClick={() => openChat(listing.userId)}>
+          <Button variant="outline" icon={MessageCircle} onClick={() => openChat(listing.userId)} loading={openingChat}>
             Consultar a {sellerName}
           </Button>
         </>
@@ -201,7 +216,7 @@ export function ListingActions({ listing, activeClaim, claimant, lastClaim, role
         <Button size="lg" variant={listing.intent === 'busco' ? 'gold' : 'primary'} fullWidth onClick={() => setPending('claim')}>
           {copy.label}
         </Button>
-        <Button variant="outline" icon={MessageCircle} fullWidth onClick={() => openChat(listing.userId)}>
+        <Button variant="outline" icon={MessageCircle} fullWidth onClick={() => openChat(listing.userId)} loading={openingChat}>
           Consultar por chat
         </Button>
         <p className={styles.actionsHint}>La primera persona en reservar se queda con la carta.</p>
@@ -212,9 +227,8 @@ export function ListingActions({ listing, activeClaim, claimant, lastClaim, role
   const isClosed = listing.status === 'completado' || listing.status === 'cancelado'
   const renderers = { guest: renderGuest, owner: renderOwner, claimant: renderClaimant, visitor: renderVisitor }
   const dialog = pending ? dialogs[pending] : null
-  const reviewContext = user && lastClaim ? feedbackService.getForClaim(lastClaim.id, user.id) : null
   const canReport = Boolean(user) && role !== 'owner' && !isClosed
-  const alreadyReported = canReport && moderationService.hasPendingReport(listing.id, user.id)
+  const alreadyReported = canReport && listing.reportedByMe
 
   return (
     <section className={styles.actions} aria-label="Acciones">
@@ -231,12 +245,12 @@ export function ListingActions({ listing, activeClaim, claimant, lastClaim, role
             Denunciar publicación
           </button>
         ))}
-      {reportOpen && <ReportModal listing={listing} userId={user.id} onClose={() => setReportOpen(false)} />}
-      <ConfirmDialog open={Boolean(dialog)} onClose={() => setPending(null)} {...dialog} />
+      {reportOpen && <ReportModal listing={listing} onClose={() => setReportOpen(false)} onReported={onChanged} />}
+      <ConfirmDialog open={Boolean(dialog)} onClose={() => !running && setPending(null)} loading={running} {...dialog} />
       <ReviewModal
         context={reviewOpen && reviewContext && !reviewContext.myReview ? reviewContext : null}
-        userId={user?.id}
         onClose={() => setReviewOpen(false)}
+        onSubmitted={feedback.reload}
       />
     </section>
   )

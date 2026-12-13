@@ -3,22 +3,28 @@ import { Link } from 'react-router'
 import { ArrowRight, BookOpen, Check, Library, Search } from 'lucide-react'
 import { CardTile } from '@/components/cards/CardTile/CardTile'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
-import { Badge, Button, EmptyState, Input, Tabs } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Badge, Button, EmptyState, ErrorState, Input, Tabs } from '@/components/ui'
 import { CONDITION_LABELS } from '@/data/constants'
-import { cardsService } from '@/services/cards'
-import { collectionService } from '@/services/collection'
-import { listingsService } from '@/services/listings'
+import { useApi } from '@/hooks/useApi'
+import { cardsApi } from '@/services/api/cards'
+import { collectionApi } from '@/services/api/collection'
+import { listingsApi } from '@/services/api/listings'
 import { pluralize } from '@/utils/format'
 import styles from './PublishPage.module.css'
 
-function AlbumSource({ user, onContinue }) {
+function AlbumSource({ onContinue }) {
   const [selectedIds, setSelectedIds] = useState([])
-  const items = collectionService.getByUser(user.id).filter((item) => item.card)
+  const collection = useApi(() => collectionApi.list(), [])
+  const items = (collection.data ?? []).filter((item) => item.card)
   const available = items.filter((item) => !item.openListing)
 
   function toggle(id) {
     setSelectedIds((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]))
   }
+
+  if (collection.error) return <ErrorState error={collection.error} onRetry={collection.reload} title="No pudimos cargar tu álbum" />
+  if (collection.data === undefined) return <PageLoader />
 
   if (items.length === 0) {
     return (
@@ -92,9 +98,12 @@ function AlbumSource({ user, onContinue }) {
   )
 }
 
-function CatalogSource({ user, onSelect }) {
+function CatalogSource({ onSelect }) {
   const [query, setQuery] = useState('')
-  const cards = cardsService.search({ query })
+  const search = useApi(() => cardsApi.search({ query }), [query])
+  const wanted = useApi(() => listingsApi.myWantedCardIds(), [])
+  const cards = search.data ?? []
+  const wantedIds = wanted.data ?? []
 
   return (
     <>
@@ -108,15 +117,19 @@ function CatalogSource({ user, onSelect }) {
           aria-label="Buscar carta"
           className={styles.pickerSearch}
         />
-        <span>{pluralize(cards.length, 'carta', 'cartas')}</span>
+        <span>{search.data === undefined ? 'Buscando...' : pluralize(cards.length, 'carta', 'cartas')}</span>
       </div>
 
-      {cards.length === 0 ? (
+      {search.error ? (
+        <ErrorState error={search.error} onRetry={search.reload} title="No pudimos cargar el catálogo" />
+      ) : search.data === undefined ? (
+        <PageLoader />
+      ) : cards.length === 0 ? (
         <EmptyState icon={Search} title="Sin resultados" description="Probá con otro nombre o expansión." />
       ) : (
         <div className={styles.pickerGrid}>
           {cards.map((card) =>
-            listingsService.hasOpenWanted(user.id, card.id) ? (
+            wantedIds.includes(card.id) ? (
               <div key={card.id} className={styles.pickerDisabled}>
                 <CardTile card={card} badges={<Badge tone="gold">Ya la buscás</Badge>} />
               </div>
@@ -130,7 +143,7 @@ function CatalogSource({ user, onSelect }) {
   )
 }
 
-export function SourcePicker({ user, onSelectItems, onSelectCard }) {
+export function SourcePicker({ onSelectItems, onSelectCard }) {
   const [source, setSource] = useState('album')
 
   return (
@@ -149,9 +162,9 @@ export function SourcePicker({ user, onSelectItems, onSelectCard }) {
         onChange={setSource}
       />
       {source === 'album' ? (
-        <AlbumSource user={user} onContinue={onSelectItems} />
+        <AlbumSource onContinue={onSelectItems} />
       ) : (
-        <CatalogSource user={user} onSelect={onSelectCard} />
+        <CatalogSource onSelect={onSelectCard} />
       )}
     </>
   )

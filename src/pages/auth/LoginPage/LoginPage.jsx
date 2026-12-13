@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { Lock, LogIn, Mail } from 'lucide-react'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
 import { Alert, Button, Field, Input } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -23,7 +24,7 @@ function getHomePath(user) {
 
 export function LoginPage() {
   useDocumentTitle('Iniciar sesión')
-  const { user, login } = useAuth()
+  const { user, loading, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const toast = useToast()
@@ -33,6 +34,7 @@ export function LoginPage() {
   const [serverError, setServerError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
+  if (loading) return <PageLoader />
   if (user && !submitting) return <Navigate to={getHomePath(user)} replace />
 
   function updateField(name, value) {

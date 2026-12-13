@@ -1,45 +1,91 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SESSION_ENDED_EVENT } from '@/services/api/client'
 import { authService } from '@/services/auth'
-import { usersService } from '@/services/users'
-import { useDatabase } from '@/hooks/useDatabase'
+import { useToast } from '@/hooks/useToast'
 import { AuthContext } from './AuthContext'
 
-export function AuthProvider({ children }) {
-  const db = useDatabase()
-  const [userId, setUserId] = useState(() => authService.getSessionUserId())
+const SESSION_MESSAGES = {
+  expired: ['Tu sesión expiró', 'Ingresá de nuevo para continuar.'],
+  revoked: ['Tu sesión se cerró', 'Volvé a ingresar con tu cuenta.'],
+  suspended: ['Tu cuenta fue suspendida', 'Contactá al equipo de Riolup para más información.'],
+}
 
-  const user = useMemo(() => {
-    const found = db.users.find((candidate) => candidate.id === userId)
-    return found?.status === 'activo' ? usersService.toPublic(found) : null
-  }, [db, userId])
+export function AuthProvider({ children }) {
+  const toast = useToast()
+  const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(() => authService.hasSession())
+  const userRef = useRef(null)
+
+  useEffect(() => {
+    userRef.current = user
+  }, [user])
+
+  useEffect(() => {
+    if (!authService.hasSession()) return undefined
+    let active = true
+    authService
+      .me()
+      .then((sessionUser) => {
+        if (active) setUser(sessionUser)
+      })
+      .catch(() => {
+        if (active) setUser(null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    function handleSessionEnded(event) {
+      if (userRef.current) {
+        const [title, description] = SESSION_MESSAGES[event.detail?.reason] ?? SESSION_MESSAGES.revoked
+        toast.error(title, description)
+      }
+      setUser(null)
+    }
+    window.addEventListener(SESSION_ENDED_EVENT, handleSessionEnded)
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, handleSessionEnded)
+  }, [toast])
 
   const login = useCallback(async (email, password, remember) => {
     const loggedUser = await authService.login(email, password, remember)
-    setUserId(loggedUser.id)
+    setUser(loggedUser)
     return loggedUser
   }, [])
 
   const register = useCallback(async (data) => {
     const newUser = await authService.register(data)
-    setUserId(newUser.id)
+    setUser(newUser)
     return newUser
   }, [])
 
   const logout = useCallback(() => {
     authService.logout()
-    setUserId(null)
+    setUser(null)
+  }, [])
+
+  const refreshUser = useCallback(async () => {
+    const sessionUser = await authService.me()
+    setUser(sessionUser)
+    return sessionUser
   }, [])
 
   const value = useMemo(
     () => ({
       user,
+      loading,
       isAuthenticated: Boolean(user),
       isAdmin: user?.role === 'admin',
       login,
       register,
       logout,
+      refreshUser,
     }),
-    [user, login, register, logout],
+    [user, loading, login, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

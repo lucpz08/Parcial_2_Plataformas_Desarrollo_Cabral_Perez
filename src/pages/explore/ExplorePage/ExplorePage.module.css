@@ -371,3 +371,8 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.gridLoading {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}

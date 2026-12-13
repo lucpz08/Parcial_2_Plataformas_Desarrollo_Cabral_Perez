@@ -13,7 +13,6 @@ import {
 } from '@/data/constants'
 import { cx } from '@/utils/cx'
 import { formatPrice, pluralize } from '@/utils/format'
-import { wait } from '@/utils/validation'
 import { buildPreviewListing, PRICE_COPY, validateListingForm } from './publishForm'
 import styles from './PublishPage.module.css'
 
@@ -99,12 +98,10 @@ export function ListingForm({ entries, allowedIntents, initialValues, seller, su
     if (!validateListingForm(values, entries).valid) return
 
     setSubmitting(true)
-    await wait(500)
     try {
-      onSubmit(values)
+      await onSubmit(values)
     } catch (error) {
       setServerError(error.message)
-    } finally {
       setSubmitting(false)
     }
   }

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { ArrowLeft, ArrowRight, AtSign, Lock, Mail, MapPin, User, UserPlus } from 'lucide-react'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
 import { Alert, Button, Field, Input, Select } from '@/components/ui'
 import { PROVINCES } from '@/data/constants'
 import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useToast } from '@/hooks/useToast'
-import { usersService } from '@/services/users'
+import { useUsernameAvailability } from '@/hooks/useUsernameAvailability'
 import { isBlank, isEmail, isValidUsername } from '@/utils/validation'
 import { PasswordStrength } from './PasswordStrength'
 import { Stepper } from './Stepper'
@@ -29,7 +30,6 @@ function validateAccount(form) {
   const errors = {}
   if (isBlank(form.email)) errors.email = 'Ingresá tu email.'
   else if (!isEmail(form.email)) errors.email = 'El email no tiene un formato válido.'
-  else if (usersService.findByEmail(form.email)) errors.email = 'Ya existe una cuenta con ese email.'
 
   if (isBlank(form.password)) errors.password = 'Creá una contraseña.'
   else if (form.password.length < 6) errors.password = 'Tiene que tener al menos 6 caracteres.'
@@ -39,29 +39,31 @@ function validateAccount(form) {
   return errors
 }
 
-function validateProfile(form) {
+function validateProfile(form, availability) {
   const errors = {}
   if (isBlank(form.displayName)) errors.displayName = 'Ingresá tu nombre.'
   else if (form.displayName.trim().length < 3) errors.displayName = 'Tiene que tener al menos 3 caracteres.'
 
   if (isBlank(form.username)) errors.username = 'Elegí un nombre de usuario.'
   else if (!isValidUsername(form.username)) errors.username = 'Entre 3 y 20 caracteres: letras, números, punto o guion bajo.'
-  else if (usersService.findByUsername(form.username)) errors.username = 'Ese nombre de usuario ya está en uso.'
+  else if (availability.status === 'taken') errors.username = 'Ese nombre de usuario ya está en uso.'
 
   if (isBlank(form.province)) errors.province = 'Elegí tu provincia.'
   if (!form.acceptTerms) errors.acceptTerms = 'Tenés que aceptar las normas de la comunidad.'
   return errors
 }
 
-function getUsernameStatus(username) {
-  if (!username || !isValidUsername(username)) return { hint: 'Así te van a encontrar otros coleccionistas.' }
-  if (usersService.findByUsername(username)) return { error: 'Ese nombre de usuario ya está en uso.' }
-  return { hint: `✓ @${username.toLowerCase()} está disponible` }
+function getUsernameStatus(username, availability) {
+  if (availability.status === 'invalid') return { hint: 'Así te van a encontrar otros coleccionistas.' }
+  if (availability.status === 'checking') return { hint: 'Revisando si está disponible...' }
+  if (availability.status === 'taken') return { error: 'Ese nombre de usuario ya está en uso.' }
+  if (availability.status === 'unknown') return { hint: 'No pudimos revisar si está disponible.' }
+  return { hint: `✓ @${username.trim().toLowerCase()} está disponible` }
 }
 
 export function RegisterPage() {
   useDocumentTitle('Crear cuenta')
-  const { user, register } = useAuth()
+  const { user, loading, register } = useAuth()
   const navigate = useNavigate()
   const toast = useToast()
 
@@ -70,7 +72,9 @@ export function RegisterPage() {
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const usernameAvailability = useUsernameAvailability(form.username)
 
+  if (loading) return <PageLoader />
   if (user && !submitting) return <Navigate to="/explorar" replace />
 
   function updateField(name, value) {
@@ -88,7 +92,7 @@ export function RegisterPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    const validationErrors = validateProfile(form)
+    const validationErrors = validateProfile(form, usernameAvailability)
     setErrors(validationErrors)
     if (Object.keys(validationErrors).length > 0) return
 
@@ -105,7 +109,7 @@ export function RegisterPage() {
     }
   }
 
-  const usernameStatus = getUsernameStatus(form.username)
+  const usernameStatus = getUsernameStatus(form.username, usernameAvailability)
 
   return (
     <div className={styles.page}>

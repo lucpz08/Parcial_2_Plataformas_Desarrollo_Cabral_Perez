@@ -4,13 +4,13 @@ import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { Alert, Button, Chip, Field, Modal, StarRating, Textarea } from '@/components/ui'
 import { RATING_LABELS, REVIEW_COMMENT_MAX_LENGTH, REVIEW_TAGS } from '@/data/constants'
 import { useToast } from '@/hooks/useToast'
-import { feedbackService } from '@/services/feedback'
-import { wait } from '@/utils/validation'
+import { claimsApi } from '@/services/api/claims'
+import { validateReview } from './reviewValidation'
 import styles from './ReviewModal.module.css'
 
 const INITIAL = { rating: 0, tags: [], comment: '' }
 
-export function ReviewModal({ context, userId, onClose }) {
+export function ReviewModal({ context, onClose, onSubmitted }) {
   const toast = useToast()
   const [form, setForm] = useState(INITIAL)
   const [attempted, setAttempted] = useState(false)
@@ -18,7 +18,7 @@ export function ReviewModal({ context, userId, onClose }) {
   const [serverError, setServerError] = useState('')
 
   const open = Boolean(context)
-  const errors = attempted ? feedbackService.validate(form) : {}
+  const errors = attempted ? validateReview(form) : {}
   const counterpartName = context?.counterpart?.displayName ?? ''
   const firstName = counterpartName.split(' ')[0]
 
@@ -40,14 +40,14 @@ export function ReviewModal({ context, userId, onClose }) {
     event.preventDefault()
     setAttempted(true)
     setServerError('')
-    if (Object.keys(feedbackService.validate(form)).length > 0) return
+    if (Object.keys(validateReview(form)).length > 0) return
 
     setSending(true)
-    await wait(500)
     try {
-      feedbackService.submit({ claimId: context.claim.id, reviewerId: userId, ...form })
+      await claimsApi.review(context.claim.id, form)
       toast.success('¡Gracias por tu reseña!', `Ayudás a que la comunidad sepa con quién operar.`)
       close()
+      onSubmitted?.()
     } catch (error) {
       setServerError(error.message)
     } finally {

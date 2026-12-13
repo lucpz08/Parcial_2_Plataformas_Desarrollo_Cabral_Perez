@@ -3,27 +3,35 @@ import { Flag } from 'lucide-react'
 import { Alert, Button, Field, Modal, Textarea } from '@/components/ui'
 import { REPORT_REASONS } from '@/data/constants'
 import { useToast } from '@/hooks/useToast'
-import { moderationService } from '@/services/moderation'
+import { listingsApi } from '@/services/api/listings'
 import { cx } from '@/utils/cx'
 import styles from './ListingDetailPage.module.css'
 
-export function ReportModal({ listing, userId, onClose }) {
+export function ReportModal({ listing, onClose, onReported }) {
   const toast = useToast()
   const [reason, setReason] = useState('')
   const [details, setDetails] = useState('')
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
+  const [sending, setSending] = useState(false)
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     setServerError('')
+    if (!reason) {
+      setErrors({ reason: 'Elegí un motivo.' })
+      return
+    }
+    setSending(true)
     try {
-      moderationService.report({ listingId: listing.id, reporterId: userId, reason, details })
+      await listingsApi.report(listing.id, { reason, details })
       toast.success('Gracias por avisarnos', 'El equipo de moderación va a revisar la publicación.')
       onClose()
+      onReported?.()
     } catch (error) {
       if (error.field) setErrors({ [error.field]: error.message })
       else setServerError(error.message)
+      setSending(false)
     }
   }
 
@@ -36,10 +44,10 @@ export function ReportModal({ listing, userId, onClose }) {
       description={`${listing.card.name} de ${listing.seller.displayName}. La denuncia es anónima para quien publicó.`}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={sending}>
             Cancelar
           </Button>
-          <Button type="submit" form="report-form" variant="danger" icon={Flag}>
+          <Button type="submit" form="report-form" variant="danger" icon={Flag} loading={sending}>
             Enviar denuncia
           </Button>
         </>

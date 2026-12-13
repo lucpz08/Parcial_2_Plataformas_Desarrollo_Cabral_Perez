@@ -1,13 +1,14 @@
 import { useSearchParams } from 'react-router'
 import { PackageSearch, Search, X } from 'lucide-react'
 import { ListingCard } from '@/components/listings/ListingCard/ListingCard'
-import { Button, EmptyState, Input, Select } from '@/components/ui'
+import { Button, EmptyState, ErrorState, Input, Select, Skeleton } from '@/components/ui'
 import { CONDITION_LABELS, INTENTS } from '@/data/constants'
+import { useApi } from '@/hooks/useApi'
 import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
-import { cardsService } from '@/services/cards'
-import { listingsService } from '@/services/listings'
+import { cardsApi } from '@/services/api/cards'
+import { listingsApi } from '@/services/api/listings'
+import { cx } from '@/utils/cx'
 import { formatPrice, pluralize } from '@/utils/format'
 import { ExploreHero } from './ExploreHero'
 import { FiltersPanel } from './FiltersPanel'
@@ -15,6 +16,16 @@ import { countActiveFilters, FILTER_KEYS, readFilters, SORT_OPTIONS, toSearchOpt
 import styles from './ExplorePage.module.css'
 
 const FEATURED_CARDS = ['sv3pt5-199', 'swsh7-215', 'base1-4']
+const SKELETON_COUNT = 6
+const EMPTY_STATS = { listings: 0, sellers: 0, provinces: 0 }
+
+async function loadHero() {
+  const [stats, cards] = await Promise.all([
+    listingsApi.summary(),
+    Promise.all(FEATURED_CARDS.map((id) => cardsApi.get(id).catch(() => null))),
+  ])
+  return { stats, featuredCards: cards.filter(Boolean) }
+}
 
 function describeChip(key, filters) {
   switch (key) {
@@ -35,19 +46,14 @@ function describeChip(key, filters) {
 
 export function ExplorePage() {
   useDocumentTitle('Explorar')
-  useDatabase()
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const filters = readFilters(searchParams)
+  const queryKey = searchParams.toString()
 
-  const listings = listingsService.search(toSearchOptions(filters))
-  const allAvailable = listingsService.search()
-  const stats = {
-    listings: allAvailable.length,
-    sellers: new Set(allAvailable.map((listing) => listing.userId)).size,
-    provinces: new Set(allAvailable.map((listing) => listing.province).filter(Boolean)).size,
-  }
-  const featuredCards = FEATURED_CARDS.map((id) => cardsService.findById(id)).filter(Boolean)
+  const hero = useApi(loadHero, [])
+  const results = useApi(() => listingsApi.search(toSearchOptions(readFilters(searchParams))), [queryKey])
+  const listings = results.data ?? []
   const activeCount = countActiveFilters(filters)
   const chipKeys = ['intent', 'province', 'condition', 'min', 'max', 'verified'].filter((key) => filters[key])
 
@@ -66,7 +72,7 @@ export function ExplorePage() {
 
   return (
     <div className={styles.page}>
-      <ExploreHero user={user} stats={stats} featuredCards={featuredCards} />
+      <ExploreHero user={user} stats={hero.data?.stats ?? EMPTY_STATS} featuredCards={hero.data?.featuredCards ?? []} />
 
       <div className={styles.layout}>
         <FiltersPanel
@@ -98,7 +104,7 @@ export function ExplorePage() {
 
           <div className={styles.resultsMeta}>
             <span>
-              {pluralize(listings.length, 'publicación', 'publicaciones')}
+              {results.data === undefined ? 'Buscando publicaciones...' : pluralize(listings.length, 'publicación', 'publicaciones')}
               {filters.q && (
                 <>
                   {' '}
@@ -114,7 +120,15 @@ export function ExplorePage() {
             ))}
           </div>
 
-          {listings.length === 0 ? (
+          {results.error ? (
+            <ErrorState error={results.error} onRetry={results.reload} title="No pudimos cargar las publicaciones" />
+          ) : results.data === undefined ? (
+            <div className={styles.grid} aria-busy="true">
+              {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+                <Skeleton key={index} height={340} radius="var(--radius-lg)" />
+              ))}
+            </div>
+          ) : listings.length === 0 ? (
             <EmptyState
               icon={PackageSearch}
               title="No encontramos publicaciones"
@@ -126,7 +140,7 @@ export function ExplorePage() {
               }
             />
           ) : (
-            <div className={styles.grid}>
+            <div className={cx(styles.grid, results.loading && styles.gridLoading)} aria-busy={results.loading}>
               {listings.map((listing) => (
                 <ListingCard key={listing.id} listing={listing} isOwn={listing.userId === user?.id} />
               ))}

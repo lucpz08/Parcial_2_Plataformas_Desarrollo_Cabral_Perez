@@ -33,7 +33,7 @@ export function toSearchOptions(filters) {
     condition: filters.condition,
     minPrice: toNumber(filters.min),
     maxPrice: toNumber(filters.max),
-    verifiedOnly: filters.verified,
+    verified: filters.verified,
     sort: filters.sort,
   }
 }

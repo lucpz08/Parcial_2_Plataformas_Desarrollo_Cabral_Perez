@@ -5,11 +5,11 @@ import { VerificationBadge } from '@/components/cards/VerificationBadge/Verifica
 import { BarList } from '@/components/charts/BarList'
 import { ChartCard } from '@/components/charts/ChartCard'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
-import { Button, EmptyState, StatCard } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Button, EmptyState, ErrorState, StatCard } from '@/components/ui'
 import { CONDITION_LABELS, CONDITION_VALUE_FACTORS, CONDITIONS, VERIFIED_VALUE_BONUS } from '@/data/constants'
-import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
-import { valuationService } from '@/services/valuation'
+import { useApi } from '@/hooks/useApi'
+import { collectionApi } from '@/services/api/collection'
 import { cx } from '@/utils/cx'
 import { formatCompactPrice, formatPrice, pluralize } from '@/utils/format'
 import styles from './ValuationPage.module.css'
@@ -29,10 +29,8 @@ function MarketDelta({ item }) {
 }
 
 export function ValuationPage() {
-  useDatabase()
-  const { user } = useAuth()
-  const valuation = valuationService.getForUser(user.id)
-  const adjustmentUp = valuation.conditionAdjustment >= 0
+  const request = useApi(() => collectionApi.valuation(), [])
+  const valuation = request.data
 
   const header = (
     <PageHeader
@@ -46,6 +44,21 @@ export function ValuationPage() {
       }
     />
   )
+
+  if (!valuation) {
+    return (
+      <div className={styles.page}>
+        {header}
+        {request.error ? (
+          <ErrorState error={request.error} onRetry={request.reload} title="No pudimos calcular la valuación" />
+        ) : (
+          <PageLoader />
+        )}
+      </div>
+    )
+  }
+
+  const adjustmentUp = valuation.conditionAdjustment >= 0
 
   if (valuation.cards === 0) {
     return (

@@ -1,80 +1,34 @@
-import { usersService } from './users'
-import { now } from '@/utils/id'
-import { wait } from '@/utils/validation'
-
-const SESSION_KEY = 'riolup-tcg:session'
-
-function readSession(storage) {
-  try {
-    return storage.getItem(SESSION_KEY)
-  } catch {
-    return null
-  }
-}
-
-function writeSession(userId, remember) {
-  try {
-    const storage = remember ? localStorage : sessionStorage
-    storage.setItem(SESSION_KEY, userId)
-  } catch {
-    return
-  }
-}
+import { api } from './api/client'
+import { tokenStorage } from './api/tokenStorage'
 
 export const authService = {
-  getSessionUserId() {
-    return readSession(localStorage) ?? readSession(sessionStorage)
-  },
-
-  logout() {
-    try {
-      localStorage.removeItem(SESSION_KEY)
-      sessionStorage.removeItem(SESSION_KEY)
-    } catch {
-      return
-    }
+  hasSession() {
+    return Boolean(tokenStorage.getRefreshToken())
   },
 
   async login(email, password, remember = true) {
-    await wait(600)
-    const user = usersService.findByEmail(email)
-
-    if (!user || user.password !== password) {
-      throw new Error('El email o la contraseña son incorrectos.')
-    }
-    if (user.status === 'suspendido') {
-      throw new Error('Tu cuenta está suspendida. Contactá al equipo de Riolup para más información.')
-    }
-
-    const updatedUser = usersService.update(user.id, { lastLoginAt: now() })
-    writeSession(user.id, remember)
-    return usersService.toPublic(updatedUser)
+    const data = await api.post('/auth/login', { email, password }, { auth: false })
+    tokenStorage.save(data, remember)
+    return data.user
   },
 
   async register({ email, password, displayName, username, province, city }) {
-    await wait(700)
+    const data = await api.post('/auth/register', { email, password, displayName, username, province, city }, { auth: false })
+    tokenStorage.save(data, true)
+    return data.user
+  },
 
-    if (usersService.findByEmail(email)) {
-      throw Object.assign(new Error('Ya existe una cuenta con ese email.'), { field: 'email' })
-    }
-    if (usersService.findByUsername(username)) {
-      throw Object.assign(new Error('Ese nombre de usuario ya está en uso.'), { field: 'username' })
-    }
+  async me() {
+    const data = await api.get('/auth/me')
+    return data.user
+  },
 
-    const user = usersService.create({
-      email: email.trim().toLowerCase(),
-      password,
-      displayName: displayName.trim(),
-      username: username.trim().toLowerCase(),
-      role: 'coleccionista',
-      status: 'activo',
-      province,
-      city: city.trim(),
-      bio: '',
-      avatarUrl: null,
-      lastLoginAt: now(),
-    })
-    writeSession(user.id, true)
-    return usersService.toPublic(user)
+  async isUsernameAvailable(username) {
+    const data = await api.get('/auth/username-available', { query: { username }, auth: false })
+    return data.available
+  },
+
+  logout() {
+    tokenStorage.clear()
   },
 }

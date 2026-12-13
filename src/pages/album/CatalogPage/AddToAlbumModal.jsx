@@ -4,7 +4,8 @@ import { Library, Plus, Search, ShieldCheck } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { Alert, Button, Chip, Field, Modal, QuantityInput, Select, Textarea } from '@/components/ui'
 import { CONDITION_LABELS, CONDITIONS, LANGUAGES } from '@/data/constants'
-import { collectionService } from '@/services/collection'
+import { useToast } from '@/hooks/useToast'
+import { collectionApi } from '@/services/api/collection'
 import { formatPrice } from '@/utils/format'
 import styles from './CatalogPage.module.css'
 
@@ -16,26 +17,31 @@ const INITIAL_FORM = {
   requestVerification: false,
 }
 
-export function AddToAlbumModal({ card, userId, onClose, onAdded }) {
+export function AddToAlbumModal({ card, items, onClose, onAdded }) {
+  const toast = useToast()
   const [form, setForm] = useState(INITIAL_FORM)
+  const [saving, setSaving] = useState(false)
 
   if (!card) return null
 
-  const duplicate = collectionService.findDuplicate({
-    userId,
-    cardId: card.id,
-    condition: form.condition,
-    language: form.language,
-  })
+  const duplicate = items.find(
+    (item) => item.cardId === card.id && item.condition === form.condition && item.language === form.language,
+  )
 
   function update(name, value) {
     setForm((current) => ({ ...current, [name]: value }))
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
-    const result = collectionService.addCard({ userId, cardId: card.id, ...form })
-    onAdded(card, result)
+    setSaving(true)
+    try {
+      const result = await collectionApi.add({ cardId: card.id, ...form })
+      onAdded(card, result)
+    } catch (error) {
+      toast.error('No se pudo agregar la carta', error.message)
+      setSaving(false)
+    }
   }
 
   return (
@@ -50,10 +56,10 @@ export function AddToAlbumModal({ card, userId, onClose, onAdded }) {
           <Button as={Link} to={`/publicar?busco=${card.id}`} variant="ghost" icon={Search} className={styles.wantedLink}>
             No la tengo, la busco
           </Button>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
-          <Button type="submit" form="add-to-album" icon={duplicate ? Library : Plus}>
+          <Button type="submit" form="add-to-album" icon={duplicate ? Library : Plus} loading={saving}>
             {duplicate ? `Sumar ${form.quantity} al álbum` : 'Agregar al álbum'}
           </Button>
         </>
