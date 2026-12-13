@@ -2,12 +2,12 @@ import { Link } from 'react-router'
 import { ArrowRight, BadgeCheck, CircleAlert, HandCoins, Search, Sparkles, Tag } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
 import { getListingPriceLabel } from '@/components/listings/listingPrice'
-import { Avatar, Badge, Button, EmptyState, StarRating } from '@/components/ui'
+import { Avatar, Badge, Button, EmptyState, ErrorState, StarRating } from '@/components/ui'
 import { CONDITION_LABELS } from '@/data/constants'
-import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
-import { matchesService } from '@/services/matches'
+import { useApi } from '@/hooks/useApi'
+import { matchesApi } from '@/services/api/matches'
 import { formatPrice, formatRelative, pluralize } from '@/utils/format'
 import styles from './MatchesPage.module.css'
 
@@ -67,18 +67,34 @@ function BudgetBadge({ offer }) {
 }
 
 export function MatchesPage() {
-  useDatabase()
-  const { user } = useAuth()
-  const wanted = matchesService.getWantedMatches(user.id)
-  const demand = matchesService.getDemandMatches(user.id)
+  const request = useApi(() => matchesApi.get(), [])
+
+  const header = (
+    <PageHeader
+      eyebrow="Mi colección"
+      title="Coincidencias"
+      subtitle="Cruzamos lo que buscás con lo que se publica, y lo que tenés con lo que otros buscan."
+    />
+  )
+
+  if (!request.data) {
+    return (
+      <div className={styles.page}>
+        {header}
+        {request.error ? (
+          <ErrorState error={request.error} onRetry={request.reload} title="No pudimos cargar tus coincidencias" />
+        ) : (
+          <PageLoader />
+        )}
+      </div>
+    )
+  }
+
+  const { wanted, demand } = request.data
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        eyebrow="Mi colección"
-        title="Coincidencias"
-        subtitle="Cruzamos lo que buscás con lo que se publica, y lo que tenés con lo que otros buscan."
-      />
+      {header}
 
       <section className={styles.section}>
         <header className={styles.sectionHeader}>

@@ -3,10 +3,13 @@ import { Link } from 'react-router'
 import { ArrowLeft, Check, CheckCheck, MessageSquareOff, ShieldAlert } from 'lucide-react'
 import { ReviewModal } from '@/components/reviews/ReviewModal/ReviewModal'
 import { ReviewPrompt } from '@/components/reviews/ReviewPrompt/ReviewPrompt'
-import { Alert, Avatar, Badge, Button, EmptyState, StarRating } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Alert, Avatar, Badge, Button, EmptyState, ErrorState, StarRating } from '@/components/ui'
+import { useApi } from '@/hooks/useApi'
+import { useLiveApi } from '@/hooks/useLiveApi'
 import { useToast } from '@/hooks/useToast'
-import { chatsService } from '@/services/chats'
-import { feedbackService } from '@/services/feedback'
+import { chatsApi } from '@/services/api/chats'
+import { claimsApi } from '@/services/api/claims'
 import { cx } from '@/utils/cx'
 import { formatTime } from '@/utils/format'
 import { groupMessagesByDay } from './chatUtils'
@@ -14,22 +17,32 @@ import { ListingContext } from './ListingContext'
 import { MessageComposer } from './MessageComposer'
 import styles from './ChatsPage.module.css'
 
+const THREAD_REFRESH_MS = 10000
+
 export function ChatThread({ conversationId, user }) {
   const toast = useToast()
   const scrollRef = useRef(null)
   const [reviewOpen, setReviewOpen] = useState(false)
-  const conversation = chatsService.getDetailedForUser(conversationId, user.id)
-  const messages = conversation ? chatsService.getMessages(conversationId) : []
+  const thread = useLiveApi(() => chatsApi.get(conversationId), [conversationId], { interval: THREAD_REFRESH_MS })
+  const conversation = thread.data
+  const messages = conversation?.messages ?? []
   const unread = messages.filter((message) => message.senderId !== user.id && !message.readAt).length
+  const claimId = conversation?.claimId ?? null
+  const feedback = useApi(() => (claimId ? claimsApi.feedback(claimId) : Promise.resolve(null)), [claimId])
 
   useEffect(() => {
-    if (unread > 0) chatsService.markAsRead(conversationId, user.id)
-  }, [conversationId, user.id, unread])
+    if (unread > 0) chatsApi.markAsRead(conversationId).catch(() => {})
+  }, [conversationId, unread])
 
   useEffect(() => {
     const container = scrollRef.current
     if (container) container.scrollTop = container.scrollHeight
   }, [messages.length])
+
+  if (thread.error && thread.error.status !== 404) {
+    return <ErrorState error={thread.error} onRetry={thread.reload} title="No pudimos cargar la conversación" />
+  }
+  if (!conversation && !thread.error) return <PageLoader />
 
   if (!conversation || !conversation.peer) {
     return (
@@ -48,11 +61,11 @@ export function ChatThread({ conversationId, user }) {
 
   const { peer, listing } = conversation
   const peerSuspended = peer.status !== 'activo'
-  const reviewContext = conversation.claimId ? feedbackService.getForClaim(conversation.claimId, user.id) : null
+  const reviewContext = feedback.data ?? null
 
-  function handleSend(text) {
+  async function handleSend(text) {
     try {
-      chatsService.send(conversationId, user.id, text)
+      await chatsApi.send(conversationId, text)
       return true
     } catch (error) {
       toast.error('No se pudo enviar', error.message)
@@ -88,8 +101,8 @@ export function ChatThread({ conversationId, user }) {
       )}
       <ReviewModal
         context={reviewOpen && reviewContext && !reviewContext.myReview ? reviewContext : null}
-        userId={user.id}
         onClose={() => setReviewOpen(false)}
+        onSubmitted={feedback.reload}
       />
 
       <div className={styles.messages} ref={scrollRef} aria-live="polite">

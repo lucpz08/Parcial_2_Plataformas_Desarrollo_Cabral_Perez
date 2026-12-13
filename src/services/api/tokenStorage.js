@@ -39,6 +39,11 @@ export const tokenStorage = {
     write(remember ? localStorage : sessionStorage, { accessToken, refreshToken })
   },
 
+  replace({ accessToken, refreshToken }) {
+    const current = findSession()
+    write(current?.storage ?? localStorage, { accessToken, refreshToken })
+  },
+
   setAccessToken(accessToken) {
     const current = findSession()
     if (current) write(current.storage, { ...current.session, accessToken })

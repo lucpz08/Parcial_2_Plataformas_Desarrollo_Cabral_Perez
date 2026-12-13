@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { Compass, MessageSquarePlus, Search } from 'lucide-react'
-import { Avatar, Button, Input, Tabs } from '@/components/ui'
+import { Avatar, Button, Input, Spinner, Tabs } from '@/components/ui'
 import { cx } from '@/utils/cx'
 import { formatShortRelative } from '@/utils/format'
 import { filterConversations } from './chatUtils'
@@ -40,7 +40,7 @@ function ConversationItem({ conversation, userId }) {
   )
 }
 
-export function ConversationList({ conversations, userId, onNewChat }) {
+export function ConversationList({ conversations, loading, userId, onNewChat }) {
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState('all')
   const unreadTotal = conversations.filter((conversation) => conversation.unreadCount > 0).length
@@ -74,7 +74,11 @@ export function ConversationList({ conversations, userId, onNewChat }) {
         />
       </div>
 
-      {conversations.length === 0 ? (
+      {loading ? (
+        <div className={styles.listEmpty}>
+          <Spinner size={24} label="Cargando conversaciones" />
+        </div>
+      ) : conversations.length === 0 ? (
         <div className={styles.listEmpty}>
           <p>Todavía no tenés conversaciones. Reservá una carta o consultá a un vendedor para empezar.</p>
           <Button as={Link} to="/explorar" variant="outline" size="sm" icon={Compass}>

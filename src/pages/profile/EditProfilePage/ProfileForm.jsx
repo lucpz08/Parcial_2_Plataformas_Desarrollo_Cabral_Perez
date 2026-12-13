@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { AtSign, ImageIcon, Mail, Save } from 'lucide-react'
 import { Alert, Avatar, Button, Field, Input, Select, Textarea } from '@/components/ui'
 import { PROFILE_BIO_MAX_LENGTH, PROVINCES } from '@/data/constants'
+import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/hooks/useToast'
-import { profilesService } from '@/services/profiles'
-import { wait } from '@/utils/validation'
+import { useUsernameAvailability } from '@/hooks/useUsernameAvailability'
+import { profilesApi } from '@/services/api/profiles'
+import { isBlank, isEmail, isValidUsername } from '@/utils/validation'
 import styles from './EditProfilePage.module.css'
 
 function toForm(user) {
@@ -19,28 +21,57 @@ function toForm(user) {
   }
 }
 
+function isValidUrl(value) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+function validateProfileForm(form, usernameTaken) {
+  const errors = {}
+  if (isBlank(form.displayName) || form.displayName.trim().length < 3) errors.displayName = 'Ingresá un nombre de al menos 3 caracteres.'
+  if (!isValidUsername(form.username.trim().toLowerCase())) {
+    errors.username = 'Usá de 3 a 20 caracteres: minúsculas, números, punto o guion bajo.'
+  } else if (usernameTaken) {
+    errors.username = 'Ese nombre de usuario ya está en uso.'
+  }
+  if (!isEmail(form.email.trim().toLowerCase())) errors.email = 'Ingresá un email válido.'
+  if (form.bio.trim().length > PROFILE_BIO_MAX_LENGTH) errors.bio = `La bio admite hasta ${PROFILE_BIO_MAX_LENGTH} caracteres.`
+  if (form.avatarUrl.trim() && !isValidUrl(form.avatarUrl.trim())) errors.avatarUrl = 'Ingresá una URL que empiece con http:// o https://'
+  return errors
+}
+
 export function ProfileForm({ user, onChange }) {
   const toast = useToast()
+  const { refreshUser } = useAuth()
   const [initial, setInitial] = useState(() => toForm(user))
   const [form, setForm] = useState(initial)
   const [attempted, setAttempted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState('')
+  const [serverErrors, setServerErrors] = useState({})
 
-  const validation = profilesService.validateProfile(user.id, form)
-  const errors = attempted ? validation : {}
-  const dirty = Object.keys(form).some((key) => form[key] !== initial[key])
   const usernameChanged = form.username.trim().toLowerCase() !== user.username
+  const availability = useUsernameAvailability(usernameChanged ? form.username : '')
+  const validation = validateProfileForm(form, usernameChanged && availability.status === 'taken')
+  const errors = attempted ? { ...serverErrors, ...validation } : {}
+  const dirty = Object.keys(form).some((key) => form[key] !== initial[key])
   const usernameError = validation.username
   const usernameHint =
-    usernameChanged && !usernameError
+    usernameChanged && !usernameError && availability.status === 'available'
       ? `✓ @${form.username.trim().toLowerCase()} está disponible`
+      : usernameChanged && availability.status === 'checking'
+      ? 'Revisando si está disponible...'
       : `Tu perfil: riolup.com/@${user.username}`
 
   function update(field, value) {
     const next = { ...form, [field]: value }
     setForm(next)
     onChange(next)
+    setServerErrors((current) => ({ ...current, [field]: undefined }))
   }
 
   function reset() {
@@ -56,17 +87,18 @@ export function ProfileForm({ user, onChange }) {
     if (Object.keys(validation).length > 0) return
 
     setSaving(true)
-    await wait(500)
     try {
-      const updated = profilesService.updateProfile(user.id, form)
+      const updated = await profilesApi.update(form)
       const saved = toForm(updated)
       setInitial(saved)
       setForm(saved)
       onChange(saved)
       setAttempted(false)
       toast.success('Perfil actualizado')
+      await refreshUser()
     } catch (error) {
-      setServerError(error.message)
+      if (error.field) setServerErrors({ [error.field]: error.message })
+      else setServerError(error.message)
     } finally {
       setSaving(false)
     }

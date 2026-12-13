@@ -7,11 +7,15 @@ import styles from './ChatsPage.module.css'
 
 export function MessageComposer({ onSend, showQuickReplies, disabled }) {
   const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
   const remaining = MESSAGE_MAX_LENGTH - draft.length
-  const canSend = draft.trim().length > 0 && remaining >= 0 && !disabled
+  const canSend = draft.trim().length > 0 && remaining >= 0 && !disabled && !sending
 
-  function send(text) {
-    if (onSend(text)) setDraft('')
+  async function send(text) {
+    setSending(true)
+    const sent = await onSend(text)
+    if (sent) setDraft('')
+    setSending(false)
   }
 
   function handleSubmit(event) {

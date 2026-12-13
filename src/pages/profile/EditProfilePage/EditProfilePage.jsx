@@ -74,7 +74,7 @@ export function EditProfilePage() {
       <div className={styles.layout}>
         <div className={styles.forms}>
           <ProfileForm user={user} onChange={setDraft} />
-          <PasswordForm userId={user.id} />
+          <PasswordForm />
         </div>
         <ProfilePreview user={user} draft={draft} />
       </div>

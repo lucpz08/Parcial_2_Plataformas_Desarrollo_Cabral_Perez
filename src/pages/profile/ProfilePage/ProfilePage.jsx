@@ -2,29 +2,30 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Handshake, Layers, Library, Star, UserX } from 'lucide-react'
 import { PendingReviews } from '@/components/reviews/PendingReviews/PendingReviews'
-import { Alert, Button, EmptyState, StatCard, Tabs } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Alert, Button, EmptyState, ErrorState, StatCard, Tabs } from '@/components/ui'
+import { useApi } from '@/hooks/useApi'
 import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useToast } from '@/hooks/useToast'
-import { chatsService } from '@/services/chats'
-import { profilesService } from '@/services/profiles'
+import { chatsApi } from '@/services/api/chats'
+import { profilesApi } from '@/services/api/profiles'
 import { pluralize } from '@/utils/format'
 import { ProfileHeader } from './ProfileHeader'
 import { ClaimsTab, CollectionTab, ListingsTab, ReviewsTab } from './ProfileTabs'
 import styles from './ProfilePage.module.css'
 
-function ProfileContent({ profile, isOwn, canSeeAll, viewer }) {
+function ProfileContent({ profile, isOwn, viewer, onChanged }) {
   const navigate = useNavigate()
   const toast = useToast()
   const [tab, setTab] = useState('listings')
   const { user, stats } = profile
   const firstName = user.displayName.split(' ')[0]
-  const hidden = user.status !== 'activo' && !canSeeAll
+  const { hidden } = profile
 
-  function handleMessage() {
+  async function handleMessage() {
     try {
-      const conversation = chatsService.getOrCreate({ userId: viewer.id, peerId: user.id })
+      const conversation = await chatsApi.open({ peerId: user.id })
       navigate(`/chats/${conversation.id}`)
     } catch (error) {
       toast.error('No se pudo abrir el chat', error.message)
@@ -75,7 +76,7 @@ function ProfileContent({ profile, isOwn, canSeeAll, viewer }) {
             <StatCard icon={Library} label="Cartas" value={stats.cards} hint="En su álbum" />
           </div>
 
-          {isOwn && <PendingReviews userId={user.id} />}
+          {isOwn && <PendingReviews onReviewed={onChanged} />}
 
           <Tabs tabs={tabs} value={tab} onChange={setTab} />
 
@@ -91,7 +92,7 @@ function ProfileContent({ profile, isOwn, canSeeAll, viewer }) {
             <ReviewsTab reviews={profile.reviews} rating={stats.rating} firstName={firstName} isOwn={isOwn} />
           )}
           {tab === 'collection' && <CollectionTab collection={profile.collection} isOwn={isOwn} firstName={firstName} />}
-          {tab === 'claims' && isOwn && <ClaimsTab userId={user.id} />}
+          {tab === 'claims' && isOwn && <ClaimsTab />}
         </>
       )}
     </div>
@@ -99,13 +100,19 @@ function ProfileContent({ profile, isOwn, canSeeAll, viewer }) {
 }
 
 export function ProfilePage() {
-  useDatabase()
   const params = useParams()
-  const { user: viewer, isAdmin } = useAuth()
-  const userId = params.userId ?? viewer?.id
-  const profile = userId ? profilesService.getProfile(userId) : null
-  const isOwn = Boolean(viewer) && viewer.id === userId
-  useDocumentTitle(profile ? (isOwn ? 'Mi perfil' : profile.user.displayName) : 'Perfil no encontrado')
+  const { user: viewer } = useAuth()
+  const userId = String(params.userId ?? viewer?.id ?? '')
+  const request = useApi(() => profilesApi.get(userId), [userId, viewer?.id])
+  const profile = request.data && String(request.data.user.id) === userId ? request.data : null
+  const isOwn = Boolean(viewer) && String(viewer.id) === userId
+  const notFound = request.error?.status === 404
+  useDocumentTitle(profile ? (isOwn ? 'Mi perfil' : profile.user.displayName) : notFound ? 'Perfil no encontrado' : 'Perfil')
+
+  if (request.error && !notFound) {
+    return <ErrorState error={request.error} onRetry={request.reload} title="No pudimos cargar el perfil" />
+  }
+  if (!profile && !notFound) return <PageLoader />
 
   if (!profile) {
     return (
@@ -122,5 +129,5 @@ export function ProfilePage() {
     )
   }
 
-  return <ProfileContent key={userId} profile={profile} isOwn={isOwn} canSeeAll={isOwn || isAdmin} viewer={viewer} />
+  return <ProfileContent key={userId} profile={profile} isOwn={isOwn} viewer={viewer} onChanged={request.reload} />
 }

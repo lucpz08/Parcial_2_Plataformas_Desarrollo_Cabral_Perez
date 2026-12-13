@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Bell, BellOff, HandCoins, MessageCircle, Sparkles, Star, Ticket } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
-import { notificationsService } from '@/services/notifications'
+import { useLiveApi } from '@/hooks/useLiveApi'
+import { notificationsApi } from '@/services/api/notifications'
 import { cx } from '@/utils/cx'
 import { formatRelative } from '@/utils/format'
 import styles from './NotificationsMenu.module.css'
@@ -17,12 +17,16 @@ const ICONS = {
 }
 
 export function NotificationsMenu() {
-  useDatabase()
   const { user } = useAuth()
   const [open, setOpen] = useState(false)
   const menuRef = useRef(null)
-  const notifications = notificationsService.getForUser(user.id)
-  const unread = notifications.filter((notification) => notification.unread).length
+  const request = useLiveApi(() => notificationsApi.list(), [user.id])
+  const notifications = request.data?.notifications ?? []
+  const unread = request.data?.unreadCount ?? 0
+
+  function markAllSeen() {
+    notificationsApi.markAllSeen().catch(() => {})
+  }
 
   useEffect(() => {
     if (!open) return
@@ -41,12 +45,12 @@ export function NotificationsMenu() {
   }, [open])
 
   function toggle() {
-    if (open && unread > 0) notificationsService.markAllSeen(user.id)
+    if (open && unread > 0) markAllSeen()
     setOpen((value) => !value)
   }
 
   function close() {
-    if (unread > 0) notificationsService.markAllSeen(user.id)
+    if (unread > 0) markAllSeen()
     setOpen(false)
   }
 
@@ -69,7 +73,7 @@ export function NotificationsMenu() {
           <header>
             <strong>Notificaciones</strong>
             {unread > 0 && (
-              <button type="button" onClick={() => notificationsService.markAllSeen(user.id)}>
+              <button type="button" onClick={markAllSeen}>
                 Marcar todo como visto
               </button>
             )}

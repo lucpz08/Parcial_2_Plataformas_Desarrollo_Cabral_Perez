@@ -5,14 +5,22 @@ import { CardImage, CardTile } from '@/components/cards/CardTile/CardTile'
 import { VerificationBadge } from '@/components/cards/VerificationBadge/VerificationBadge'
 import { ListingCard } from '@/components/listings/ListingCard/ListingCard'
 import { getListingPriceLabel } from '@/components/listings/listingPrice'
-import { Avatar, Badge, Button, Chip, EmptyState, StarRating } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Avatar, Badge, Button, Chip, EmptyState, ErrorState, StarRating } from '@/components/ui'
 import { CLAIM_STATUSES, CONDITION_LABELS } from '@/data/constants'
-import { chatsService } from '@/services/chats'
-import { profilesService } from '@/services/profiles'
+import { useApi } from '@/hooks/useApi'
+import { profilesApi } from '@/services/api/profiles'
 import { formatDate, formatRelative, pluralize } from '@/utils/format'
 import styles from './ProfilePage.module.css'
 
 const CLAIM_TONES = { active: 'warning', completed: 'success', cancelled: 'neutral' }
+
+function getRatingDistribution(reviews) {
+  return [5, 4, 3, 2, 1].map((stars) => ({
+    stars,
+    count: reviews.filter((review) => review.rating === stars).length,
+  }))
+}
 
 export function ListingsTab({ activeListings, pastListings, isOwn, firstName }) {
   const [view, setView] = useState('active')
@@ -76,7 +84,7 @@ export function ReviewsTab({ reviews, rating, firstName, isOwn }) {
     )
   }
 
-  const distribution = profilesService.getRatingDistribution(reviews)
+  const distribution = getRatingDistribution(reviews)
 
   return (
     <div className={styles.reviews}>
@@ -179,8 +187,12 @@ export function CollectionTab({ collection, isOwn, firstName }) {
   )
 }
 
-export function ClaimsTab({ userId }) {
-  const claims = profilesService.getClaimsMadeBy(userId)
+export function ClaimsTab() {
+  const request = useApi(() => profilesApi.myClaims(), [])
+  const claims = (request.data ?? []).filter((claim) => claim.listing?.card)
+
+  if (request.error) return <ErrorState error={request.error} onRetry={request.reload} title="No pudimos cargar tus reservas" />
+  if (request.data === undefined) return <PageLoader />
 
   if (claims.length === 0) {
     return (
@@ -201,7 +213,6 @@ export function ClaimsTab({ userId }) {
     <ul className={styles.claims}>
       {claims.map((claim) => {
         const { listing } = claim
-        const conversation = chatsService.findBetween(userId, listing.userId, listing.id)
         return (
           <li key={claim.id} className={styles.claim}>
             <Link to={`/explorar/${listing.id}`} className={styles.claimThumb}>
@@ -219,8 +230,8 @@ export function ClaimsTab({ userId }) {
             <Badge tone={CLAIM_TONES[claim.status]} dot>
               {CLAIM_STATUSES[claim.status]}
             </Badge>
-            {conversation && (
-              <Button as={Link} to={`/chats/${conversation.id}`} variant="ghost" size="sm" icon={MessageCircle}>
+            {claim.conversationId && (
+              <Button as={Link} to={`/chats/${claim.conversationId}`} variant="ghost" size="sm" icon={MessageCircle}>
                 Chat
               </Button>
             )}

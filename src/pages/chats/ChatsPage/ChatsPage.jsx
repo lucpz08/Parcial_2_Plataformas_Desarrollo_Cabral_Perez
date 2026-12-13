@@ -1,34 +1,36 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { MessageSquarePlus, MessagesSquare } from 'lucide-react'
-import { Button, EmptyState } from '@/components/ui'
+import { Button, EmptyState, ErrorState } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { useLiveApi } from '@/hooks/useLiveApi'
 import { useToast } from '@/hooks/useToast'
-import { chatsService } from '@/services/chats'
+import { chatsApi } from '@/services/api/chats'
 import { cx } from '@/utils/cx'
 import { ChatThread } from './ChatThread'
 import { ConversationList } from './ConversationList'
 import { NewChatModal } from './NewChatModal'
 import styles from './ChatsPage.module.css'
 
+const CONVERSATIONS_REFRESH_MS = 15000
+
 export function ChatsPage() {
-  useDatabase()
   const { conversationId } = useParams()
   const { user } = useAuth()
   const navigate = useNavigate()
   const toast = useToast()
   const [newChatOpen, setNewChatOpen] = useState(false)
 
-  const conversations = chatsService.getForUser(user.id)
-  const active = conversations.find((conversation) => conversation.id === conversationId)
+  const list = useLiveApi(() => chatsApi.list(), [user.id], { interval: CONVERSATIONS_REFRESH_MS })
+  const conversations = list.data ?? []
+  const active = conversations.find((conversation) => String(conversation.id) === conversationId)
   const unreadTotal = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0)
   useDocumentTitle(active ? `Chat con ${active.peer.displayName}` : unreadTotal > 0 ? `(${unreadTotal}) Chats` : 'Chats')
 
-  function startChat(peer) {
+  async function startChat(peer) {
     try {
-      const conversation = chatsService.getOrCreate({ userId: user.id, peerId: peer.id })
+      const conversation = await chatsApi.open({ peerId: peer.id })
       setNewChatOpen(false)
       navigate(`/chats/${conversation.id}`)
     } catch (error) {
@@ -38,7 +40,18 @@ export function ChatsPage() {
 
   return (
     <div className={cx(styles.page, conversationId && styles.hasThread)}>
-      <ConversationList conversations={conversations} userId={user.id} onNewChat={() => setNewChatOpen(true)} />
+      {list.error && !list.data ? (
+        <aside className={styles.list}>
+          <ErrorState error={list.error} onRetry={list.reload} title="No pudimos cargar tus chats" />
+        </aside>
+      ) : (
+        <ConversationList
+          conversations={conversations}
+          loading={list.data === undefined}
+          userId={user.id}
+          onNewChat={() => setNewChatOpen(true)}
+        />
+      )}
 
       <section className={styles.thread}>
         {conversationId ? (
@@ -57,7 +70,7 @@ export function ChatsPage() {
         )}
       </section>
 
-      <NewChatModal open={newChatOpen} onClose={() => setNewChatOpen(false)} userId={user.id} onSelect={startChat} />
+      <NewChatModal open={newChatOpen} onClose={() => setNewChatOpen(false)} onSelect={startChat} />
     </div>
   )
 }

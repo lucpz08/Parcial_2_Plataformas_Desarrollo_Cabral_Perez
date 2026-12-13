@@ -3,6 +3,7 @@ import { tokenStorage } from './tokenStorage'
 const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8888/api').replace(/\/$/, '')
 
 export const SESSION_ENDED_EVENT = 'riolup-tcg:session-ended'
+export const DATA_CHANGED_EVENT = 'riolup-tcg:data-changed'
 
 export class ApiError extends Error {
   constructor(message, { status = 0, field, code } = {}) {
@@ -86,6 +87,7 @@ async function request(method, path, { auth = true, ...options } = {}) {
       code: data.code,
     })
   }
+  if (method !== 'GET') window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { method, path } }))
   return data
 }
 

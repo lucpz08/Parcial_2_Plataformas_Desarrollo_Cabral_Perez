@@ -3,8 +3,8 @@ import { KeyRound } from 'lucide-react'
 import { Button, Field, Input } from '@/components/ui'
 import { useToast } from '@/hooks/useToast'
 import { PasswordStrength } from '@/pages/auth/RegisterPage/PasswordStrength'
-import { profilesService } from '@/services/profiles'
-import { isBlank, wait } from '@/utils/validation'
+import { profilesApi } from '@/services/api/profiles'
+import { isBlank } from '@/utils/validation'
 import styles from './EditProfilePage.module.css'
 
 const EMPTY = { currentPassword: '', newPassword: '', confirmPassword: '' }
@@ -17,7 +17,7 @@ function validate(form) {
   return errors
 }
 
-export function PasswordForm({ userId }) {
+export function PasswordForm() {
   const toast = useToast()
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
@@ -35,9 +35,8 @@ export function PasswordForm({ userId }) {
     if (Object.keys(found).length > 0) return
 
     setSaving(true)
-    await wait(500)
     try {
-      profilesService.changePassword(userId, form)
+      await profilesApi.changePassword(form)
       setForm(EMPTY)
       toast.success('Contraseña actualizada', 'La próxima vez ingresá con la nueva.')
     } catch (error) {

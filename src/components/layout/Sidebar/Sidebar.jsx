@@ -3,10 +3,10 @@ import { Plus, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { ROLES } from '@/data/constants'
 import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
-import { chatsService } from '@/services/chats'
-import { matchesService } from '@/services/matches'
-import { moderationService } from '@/services/moderation'
+import { useLiveApi } from '@/hooks/useLiveApi'
+import { api } from '@/services/api/client'
+import { chatsApi } from '@/services/api/chats'
+import { matchesApi } from '@/services/api/matches'
 import { cx } from '@/utils/cx'
 import { Logo } from '../Logo/Logo'
 import { getNavigationFor } from './navigation'
@@ -36,20 +36,26 @@ function SidebarPromo({ user, onNavigate }) {
   )
 }
 
-function getModerationQueueSize() {
-  const counts = moderationService.getCounts()
-  return counts.verifications + counts.reports
+const EMPTY_BADGES = { unreadMessages: 0, matches: 0, moderationQueue: 0 }
+
+async function loadBadges(user) {
+  if (!user) return EMPTY_BADGES
+  const [unreadMessages, matches, moderation] = await Promise.all([
+    chatsApi.unreadCount(),
+    matchesApi.count(),
+    user.role === ROLES.ADMIN ? api.get('/admin/moderation/counts').then((data) => data.result) : null,
+  ])
+  return {
+    unreadMessages,
+    matches,
+    moderationQueue: moderation ? moderation.verifications + moderation.reports : 0,
+  }
 }
 
 export function Sidebar({ open, onNavigate }) {
   const { user } = useAuth()
-  useDatabase()
-
-  const badges = {
-    unreadMessages: user ? chatsService.getUnreadCount(user.id) : 0,
-    matches: matchesService.getCount(user?.id),
-    moderationQueue: user?.role === ROLES.ADMIN ? getModerationQueueSize() : 0,
-  }
+  const request = useLiveApi(() => loadBadges(user), [user?.id, user?.role])
+  const badges = (user && request.data) || EMPTY_BADGES
 
   return (
     <aside className={cx(styles.sidebar, open && styles.open)} aria-label="Navegación principal">

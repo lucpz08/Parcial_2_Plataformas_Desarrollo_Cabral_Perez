@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { MapPin, Search } from 'lucide-react'
-import { Avatar, Input, Modal, StarRating } from '@/components/ui'
-import { chatsService } from '@/services/chats'
+import { Avatar, Input, Modal, Spinner, StarRating } from '@/components/ui'
+import { useApi } from '@/hooks/useApi'
+import { chatsApi } from '@/services/api/chats'
 import styles from './ChatsPage.module.css'
 
-export function NewChatModal({ open, onClose, userId, onSelect }) {
+export function NewChatModal({ open, onClose, onSelect }) {
   const [query, setQuery] = useState('')
-  const contacts = open ? chatsService.getContacts(userId, query) : []
+  const request = useApi(() => (open ? chatsApi.contacts(query) : Promise.resolve([])), [open, query])
+  const contacts = request.data ?? []
 
   function handleClose() {
     setQuery('')
@@ -24,7 +26,11 @@ export function NewChatModal({ open, onClose, userId, onSelect }) {
           onChange={(event) => setQuery(event.target.value)}
           aria-label="Buscar coleccionista"
         />
-        {contacts.length === 0 ? (
+        {request.data === undefined ? (
+          <p className={styles.listEmpty}>
+            <Spinner size={20} label="Buscando coleccionistas" />
+          </p>
+        ) : contacts.length === 0 ? (
           <p className={styles.listEmpty}>No encontramos coleccionistas con ese nombre.</p>
         ) : (
           <ul className={styles.contactList}>

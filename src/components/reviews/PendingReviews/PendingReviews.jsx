@@ -3,15 +3,22 @@ import { Link } from 'react-router'
 import { Star } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { Avatar, Button } from '@/components/ui'
-import { feedbackService } from '@/services/feedback'
+import { useApi } from '@/hooks/useApi'
+import { reviewsApi } from '@/services/api/reviews'
 import { formatRelative, pluralize } from '@/utils/format'
 import { ReviewModal } from '../ReviewModal/ReviewModal'
 import styles from './PendingReviews.module.css'
 
-export function PendingReviews({ userId }) {
+export function PendingReviews({ onReviewed }) {
   const [reviewingClaimId, setReviewingClaimId] = useState(null)
-  const pending = feedbackService.getPendingForUser(userId)
-  const reviewing = reviewingClaimId ? feedbackService.getForClaim(reviewingClaimId, userId) : null
+  const request = useApi(() => reviewsApi.pending(), [])
+  const pending = request.data ?? []
+  const reviewing = pending.find((item) => item.claim.id === reviewingClaimId) ?? null
+
+  function handleSubmitted() {
+    request.reload()
+    onReviewed?.()
+  }
 
   if (pending.length === 0 && !reviewing) return null
 
@@ -50,8 +57,8 @@ export function PendingReviews({ userId }) {
 
       <ReviewModal
         context={reviewing?.myReview ? null : reviewing}
-        userId={userId}
         onClose={() => setReviewingClaimId(null)}
+        onSubmitted={handleSubmitted}
       />
     </section>
   )

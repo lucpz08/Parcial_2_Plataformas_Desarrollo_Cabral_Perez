@@ -2,7 +2,8 @@ import { Suspense } from 'react'
 import { Outlet } from 'react-router'
 import { MessageCircle, ShieldCheck, Star } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
-import { cardsService } from '@/services/cards'
+import { useApi } from '@/hooks/useApi'
+import { cardsApi } from '@/services/api/cards'
 import { Logo } from '../Logo/Logo'
 import { PageLoader } from '../PageLoader/PageLoader'
 import { ThemeToggle } from '../ThemeToggle/ThemeToggle'
@@ -17,7 +18,8 @@ const HIGHLIGHTS = [
 ]
 
 export function AuthLayout() {
-  const cards = SHOWCASE_CARDS.map((id) => cardsService.findById(id)).filter(Boolean)
+  const showcase = useApi(() => Promise.all(SHOWCASE_CARDS.map((id) => cardsApi.get(id).catch(() => null))), [])
+  const cards = (showcase.data ?? []).filter(Boolean)
 
   return (
     <div className={styles.layout}>
