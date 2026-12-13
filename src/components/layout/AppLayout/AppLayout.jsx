@@ -29,7 +29,7 @@ export function AppLayout() {
         </main>
         <footer className={styles.footer}>
           <span>Riolup TCG · Parcial 2 · Plataformas de Desarrollo · Cabral & Pérez</span>
-          <span>Los datos de esta demo se guardan solo en tu navegador.</span>
+          <span>Datos servidos por la API de Riolup (Express + MySQL).</span>
         </footer>
       </div>
       <ScrollRestoration />

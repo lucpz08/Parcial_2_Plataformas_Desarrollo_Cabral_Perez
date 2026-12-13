@@ -5,12 +5,16 @@ import styles from './ModerationPage.module.css'
 export function ReasonModal({ title, description, warning, label, quickReasons = [], confirmLabel, icon, onClose, onConfirm }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  function handleConfirm() {
+  async function handleConfirm() {
+    setSaving(true)
+    setError('')
     try {
-      onConfirm(reason)
+      await onConfirm(reason)
     } catch (submitError) {
       setError(submitError.message)
+      setSaving(false)
     }
   }
 
@@ -23,10 +27,10 @@ export function ReasonModal({ title, description, warning, label, quickReasons =
       description={description}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
-          <Button variant="danger" icon={icon} onClick={handleConfirm}>
+          <Button variant="danger" icon={icon} onClick={handleConfirm} loading={saving}>
             {confirmLabel}
           </Button>
         </>

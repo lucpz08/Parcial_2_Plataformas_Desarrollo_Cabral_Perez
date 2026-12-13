@@ -12,12 +12,16 @@ const QUICK_REASONS = [
 export function SuspendModal({ user, onClose, onConfirm }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  function handleConfirm() {
+  async function handleConfirm() {
+    setSaving(true)
+    setError('')
     try {
-      onConfirm(reason)
+      await onConfirm(reason)
     } catch (submitError) {
       setError(submitError.message)
+      setSaving(false)
     }
   }
 
@@ -29,10 +33,10 @@ export function SuspendModal({ user, onClose, onConfirm }) {
       title="Suspender cuenta"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
-          <Button variant="danger" icon={ShieldOff} onClick={handleConfirm}>
+          <Button variant="danger" icon={ShieldOff} onClick={handleConfirm} loading={saving}>
             Suspender
           </Button>
         </>

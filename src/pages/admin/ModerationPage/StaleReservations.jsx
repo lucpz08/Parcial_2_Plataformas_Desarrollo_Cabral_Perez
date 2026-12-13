@@ -1,28 +1,40 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { Clock, Hourglass, Unlock } from 'lucide-react'
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Avatar, Badge, Button, ConfirmDialog, EmptyState, ErrorState } from '@/components/ui'
+import { useLiveApi } from '@/hooks/useLiveApi'
 import { useToast } from '@/hooks/useToast'
-import { moderationService } from '@/services/moderation'
+import { adminApi } from '@/services/api/admin'
 import { formatDate } from '@/utils/format'
 import { ListingSummary } from './ReportsQueue'
 import styles from './ModerationPage.module.css'
 
-export function StaleReservations({ adminId }) {
+export function StaleReservations() {
   const toast = useToast()
   const [releasing, setReleasing] = useState(null)
-  const reservations = moderationService.getStaleReservations()
+  const [running, setRunning] = useState(false)
+  const request = useLiveApi(() => adminApi.moderation.staleReservations(), [])
+  const reservations = request.data ?? []
 
-  function release() {
+  async function release() {
+    setRunning(true)
     try {
-      moderationService.releaseReservation(releasing.id, adminId)
+      await adminApi.moderation.releaseReservation(releasing.id)
       toast.success('Reserva liberada', `${releasing.listing.card.name} vuelve a estar disponible.`)
     } catch (error) {
       toast.error('No se pudo liberar', error.message)
+      request.reload()
     } finally {
+      setRunning(false)
       setReleasing(null)
     }
   }
+
+  if (request.error && !request.data) {
+    return <ErrorState error={request.error} onRetry={request.reload} title="No pudimos cargar las reservas" />
+  }
+  if (request.data === undefined) return <PageLoader />
 
   if (reservations.length === 0) {
     return (
@@ -59,8 +71,9 @@ export function StaleReservations({ adminId }) {
 
       <ConfirmDialog
         open={Boolean(releasing)}
-        onClose={() => setReleasing(null)}
+        onClose={() => !running && setReleasing(null)}
         onConfirm={release}
+        loading={running}
         title="¿Liberar la reserva?"
         message={
           releasing

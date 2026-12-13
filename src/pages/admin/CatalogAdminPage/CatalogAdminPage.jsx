@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { BookOpen, EyeOff, Layers3, Library, Pencil, Plus, Search, SearchX, Trash2, TrendingUp } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
-import { Button, Chip, ConfirmDialog, EmptyState, Input, Select, StatCard } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Button, Chip, ConfirmDialog, EmptyState, ErrorState, Input, Select, StatCard } from '@/components/ui'
 import { CARD_TYPES } from '@/data/constants'
-import { useDatabase } from '@/hooks/useDatabase'
+import { useApi } from '@/hooks/useApi'
 import { useToast } from '@/hooks/useToast'
-import { cardsService } from '@/services/cards'
-import { catalogAdminService } from '@/services/catalogAdmin'
+import { adminApi } from '@/services/api/admin'
+import { cardsApi } from '@/services/api/cards'
 import { cx } from '@/utils/cx'
 import { formatCompactPrice, formatPrice, pluralize } from '@/utils/format'
 import { CardFormModal } from './CardFormModal'
@@ -20,6 +21,8 @@ const STATUS_FILTERS = [
   { value: 'inactive', label: 'Ocultas' },
 ]
 
+const EMPTY_STATS = { total: 0, active: 0, inactive: 0, sets: 0, inAlbums: 0, catalogValue: 0 }
+
 const SORT_OPTIONS = [
   { value: 'set', label: 'Expansión y número' },
   { value: 'name', label: 'Nombre (A-Z)' },
@@ -28,54 +31,86 @@ const SORT_OPTIONS = [
 ]
 
 export function CatalogAdminPage() {
-  useDatabase()
   const toast = useToast()
   const [filters, setFilters] = useState({ query: '', setId: '', type: '', status: '', sort: 'set' })
   const [modal, setModal] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
-  const cards = catalogAdminService.list(filters)
-  const stats = catalogAdminService.getStats()
-  const sets = cardsService.getSets()
+  const list = useApi(() => adminApi.cards.list(filters), [filters])
+  const statsRequest = useApi(() => adminApi.cards.stats(), [])
+  const setsRequest = useApi(() => cardsApi.sets(), [])
+  const cards = list.data ?? []
+  const stats = statsRequest.data ?? EMPTY_STATS
+  const sets = setsRequest.data ?? []
   const closeModal = () => setModal(null)
+
+  function refresh() {
+    list.reload()
+    statsRequest.reload()
+    setsRequest.reload()
+  }
 
   function updateFilter(key, value) {
     setFilters((current) => ({ ...current, [key]: value }))
   }
 
-  function handleSave(form) {
+  async function handleSave(form) {
+    const data = {
+      name: form.name,
+      setId: form.setId,
+      setName: form.setName,
+      setTotal: Number(form.setTotal),
+      number: form.number,
+      type: form.type,
+      rarity: form.rarity,
+      referencePrice: Number(form.referencePrice),
+      imageSmall: form.imageSmall,
+      imageLarge: form.imageLarge,
+      active: form.active,
+    }
     if (modal.card) {
-      catalogAdminService.update(modal.card.id, form)
+      await adminApi.cards.update(modal.card.id, data)
       toast.success('Carta actualizada')
     } else {
-      const created = catalogAdminService.create(form)
+      const created = await adminApi.cards.create(data)
       toast.success(`${created.name} se agregó al catálogo`)
     }
     closeModal()
+    refresh()
   }
 
-  function toggleActive(card) {
-    catalogAdminService.setActive(card.id, !card.active)
-    toast.info(
-      card.active ? `${card.name} quedó oculta` : `${card.name} vuelve a estar visible`,
-      card.active ? 'Las copias que ya están en álbumes se mantienen.' : undefined,
-    )
-  }
-
-  function handleDelete() {
+  async function toggleActive(card) {
     try {
-      catalogAdminService.remove(modal.card.id)
+      await adminApi.cards.setActive(card.id, !card.active)
+      toast.info(
+        card.active ? `${card.name} quedó oculta` : `${card.name} vuelve a estar visible`,
+        card.active ? 'Las copias que ya están en álbumes se mantienen.' : undefined,
+      )
+    } catch (error) {
+      toast.error('No se pudo cambiar la visibilidad', error.message)
+    }
+    refresh()
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    try {
+      await adminApi.cards.remove(modal.card.id)
       toast.success(`${modal.card.name} se eliminó del catálogo`)
     } catch (error) {
       toast.error('No se pudo eliminar', error.message)
     } finally {
+      setDeleting(false)
       closeModal()
+      refresh()
     }
   }
 
-  function handleAdjust({ setId, percent }) {
-    const updated = catalogAdminService.adjustPrices({ setId, percent })
+  async function handleAdjust({ setId, percent }) {
+    const updated = await adminApi.cards.adjustPrices({ setId, percent: Number(percent) })
     toast.success('Precios actualizados', `${pluralize(updated, 'carta ajustada', 'cartas ajustadas')} un ${percent}%.`)
     closeModal()
+    refresh()
   }
 
   return (
@@ -134,10 +169,14 @@ export function CatalogAdminPage() {
             {option.label}
           </Chip>
         ))}
-        <span className={styles.muted}>{pluralize(cards.length, 'carta', 'cartas')}</span>
+        <span className={styles.muted}>{list.data === undefined ? 'Cargando...' : pluralize(cards.length, 'carta', 'cartas')}</span>
       </div>
 
-      {cards.length === 0 ? (
+      {list.error && !list.data ? (
+        <ErrorState error={list.error} onRetry={list.reload} title="No pudimos cargar el catálogo" />
+      ) : list.data === undefined ? (
+        <PageLoader />
+      ) : cards.length === 0 ? (
         <EmptyState icon={SearchX} title="Sin resultados" description="Probá con otros filtros." />
       ) : (
         <div className={styles.tableWrapper}>
@@ -222,12 +261,15 @@ export function CatalogAdminPage() {
         </div>
       )}
 
-      {modal?.type === 'form' && <CardFormModal key={modal.card?.id ?? 'new'} card={modal.card} onClose={closeModal} onSubmit={handleSave} />}
-      {modal?.type === 'prices' && <PriceAdjustModal onClose={closeModal} onSubmit={handleAdjust} />}
+      {modal?.type === 'form' && (
+        <CardFormModal key={modal.card?.id ?? 'new'} card={modal.card} sets={sets} onClose={closeModal} onSubmit={handleSave} />
+      )}
+      {modal?.type === 'prices' && <PriceAdjustModal sets={sets} onClose={closeModal} onSubmit={handleAdjust} />}
       <ConfirmDialog
         open={modal?.type === 'delete'}
-        onClose={closeModal}
+        onClose={() => !deleting && closeModal()}
         onConfirm={handleDelete}
+        loading={deleting}
         title={`¿Eliminar ${modal?.card?.name ?? ''}?`}
         message="Se quita del catálogo de forma definitiva. Esta acción no se puede deshacer."
         confirmLabel="Eliminar"

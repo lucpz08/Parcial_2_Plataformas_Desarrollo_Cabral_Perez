@@ -23,7 +23,3 @@ export function getPasswordStrength(password) {
   const labels = ['Muy débil', 'Débil', 'Aceptable', 'Buena', 'Excelente']
   return { score, label: labels[score] }
 }
-
-export function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}

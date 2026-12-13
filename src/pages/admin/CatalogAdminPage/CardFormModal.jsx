@@ -3,10 +3,8 @@ import { ImageIcon, Plus, Save, Wand2 } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { Alert, Button, Field, Input, Modal, Select } from '@/components/ui'
 import { CARD_RARITIES, CARD_TYPES } from '@/data/constants'
-import { cardsService } from '@/services/cards'
-import { catalogAdminService } from '@/services/catalogAdmin'
 import { formatPrice } from '@/utils/format'
-import { wait } from '@/utils/validation'
+import { buildImageUrls, validateCardForm } from './catalogForm'
 import styles from './CatalogAdminPage.module.css'
 
 const NEW_SET = '__new__'
@@ -28,19 +26,20 @@ function toForm(card) {
   }
 }
 
-export function CardFormModal({ card, onClose, onSubmit }) {
+export function CardFormModal({ card, sets, onClose, onSubmit }) {
   const editing = Boolean(card)
-  const sets = cardsService.getSets()
   const [form, setForm] = useState(() => toForm(card))
   const [attempted, setAttempted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState('')
-  const validation = catalogAdminService.validate(form, card?.id ?? null)
-  const errors = attempted ? validation : {}
+  const [fieldErrors, setFieldErrors] = useState({})
+  const validation = validateCardForm(form, editing ? [] : sets)
+  const errors = attempted ? { ...fieldErrors, ...validation } : {}
   const isNewSet = form.setChoice === NEW_SET
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
+    setFieldErrors((current) => ({ ...current, [field]: undefined }))
   }
 
   function chooseSet(value) {
@@ -55,7 +54,7 @@ export function CardFormModal({ card, onClose, onSubmit }) {
   }
 
   function fillImages() {
-    setForm((current) => ({ ...current, ...catalogAdminService.buildImageUrls(current.setId, current.number) }))
+    setForm((current) => ({ ...current, ...buildImageUrls(current.setId, current.number) }))
   }
 
   async function handleSubmit(event) {
@@ -64,11 +63,11 @@ export function CardFormModal({ card, onClose, onSubmit }) {
     setServerError('')
     if (Object.keys(validation).length > 0) return
     setSaving(true)
-    await wait(400)
     try {
-      onSubmit(form)
+      await onSubmit(form)
     } catch (error) {
-      setServerError(error.message)
+      if (error.field) setFieldErrors({ [error.field]: error.message })
+      else setServerError(error.message)
       setSaving(false)
     }
   }

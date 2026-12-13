@@ -2,8 +2,8 @@ import { useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
 import { Tabs } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
-import { useDatabase } from '@/hooks/useDatabase'
-import { moderationService } from '@/services/moderation'
+import { useLiveApi } from '@/hooks/useLiveApi'
+import { adminApi } from '@/services/api/admin'
 import { ListingsReview } from './ListingsReview'
 import { ReportsQueue } from './ReportsQueue'
 import { StaleReservations } from './StaleReservations'
@@ -11,14 +11,15 @@ import { VerificationQueue } from './VerificationQueue'
 import styles from './ModerationPage.module.css'
 
 const TABS = ['verificaciones', 'denuncias', 'publicaciones', 'reservas']
+const EMPTY_COUNTS = { verifications: 0, reports: 0, flagged: 0, staleReservations: 0 }
 
 export function ModerationPage() {
-  useDatabase()
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get('tab')
   const tab = TABS.includes(requested) ? requested : TABS[0]
-  const counts = moderationService.getCounts()
+  const countsRequest = useLiveApi(() => adminApi.moderation.counts(), [])
+  const counts = countsRequest.data ?? EMPTY_COUNTS
 
   return (
     <div className={styles.page}>
@@ -40,9 +41,9 @@ export function ModerationPage() {
       />
 
       {tab === 'verificaciones' && <VerificationQueue adminId={user.id} />}
-      {tab === 'denuncias' && <ReportsQueue adminId={user.id} />}
-      {tab === 'publicaciones' && <ListingsReview adminId={user.id} />}
-      {tab === 'reservas' && <StaleReservations adminId={user.id} />}
+      {tab === 'denuncias' && <ReportsQueue />}
+      {tab === 'publicaciones' && <ListingsReview />}
+      {tab === 'reservas' && <StaleReservations />}
     </div>
   )
 }

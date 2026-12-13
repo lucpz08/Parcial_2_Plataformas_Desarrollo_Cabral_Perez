@@ -19,9 +19,10 @@ import { ChartCard } from '@/components/charts/ChartCard'
 import { ColumnChart } from '@/components/charts/ColumnChart'
 import { StackedBar } from '@/components/charts/StackedBar'
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
-import { Avatar, StarRating, StatCard } from '@/components/ui'
-import { useDatabase } from '@/hooks/useDatabase'
-import { adminService } from '@/services/admin'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Avatar, ErrorState, StarRating, StatCard } from '@/components/ui'
+import { useApi } from '@/hooks/useApi'
+import { adminApi } from '@/services/api/admin'
 import { cx } from '@/utils/cx'
 import { formatCompactPrice, formatPrice, formatRelative, pluralize } from '@/utils/format'
 import styles from './AdminDashboardPage.module.css'
@@ -59,9 +60,8 @@ function AttentionItem({ icon: Icon, count, label, description, to, tone }) {
   return <li>{to ? <Link to={to} className={styles.attentionItem}>{content}</Link> : <div className={styles.attentionItem}>{content}</div>}</li>
 }
 
-export function AdminDashboardPage() {
-  useDatabase()
-  const { kpis, weeklyListings, intentMix, provinces, attention, topCollectors, activity } = adminService.getDashboard()
+function DashboardContent({ dashboard }) {
+  const { kpis, weeklyListings, intentMix, provinces, attention, topCollectors, activity } = dashboard
   const weeklyTotal = weeklyListings.reduce((sum, week) => sum + week.value, 0)
 
   return (
@@ -245,6 +245,27 @@ export function AdminDashboardPage() {
           </ol>
         </section>
       </div>
+    </div>
+  )
+}
+
+export function AdminDashboardPage() {
+  const request = useApi(() => adminApi.dashboard(), [])
+
+  if (request.data) return <DashboardContent dashboard={request.data} />
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        eyebrow="Administración"
+        title="Dashboard"
+        subtitle="El pulso del mercado Riolup: usuarios, publicaciones y transacciones."
+      />
+      {request.error ? (
+        <ErrorState error={request.error} onRetry={request.reload} title="No pudimos cargar el dashboard" />
+      ) : (
+        <PageLoader />
+      )}
     </div>
   )
 }

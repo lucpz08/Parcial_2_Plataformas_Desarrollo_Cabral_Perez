@@ -2,11 +2,22 @@ import { useState } from 'react'
 import { AtSign, KeyRound, Mail, Save, UserPlus } from 'lucide-react'
 import { Alert, Button, Field, Input, Modal, Select } from '@/components/ui'
 import { PROVINCES, ROLE_LABELS, ROLES } from '@/data/constants'
-import { adminUsersService } from '@/services/adminUsers'
-import { wait } from '@/utils/validation'
+import { isBlank, isEmail, isValidUsername } from '@/utils/validation'
 import styles from './AdminUsersPage.module.css'
 
 const ROLE_OPTIONS = Object.values(ROLES).map((role) => ({ value: role, label: ROLE_LABELS[role] }))
+
+function validateUserForm(form, editing) {
+  const errors = {}
+  if (isBlank(form.displayName) || form.displayName.trim().length < 3) errors.displayName = 'Ingresá un nombre de al menos 3 caracteres.'
+  if (!isValidUsername(form.username.trim().toLowerCase())) {
+    errors.username = 'Usá de 3 a 20 caracteres: minúsculas, números, punto o guion bajo.'
+  }
+  if (!isEmail(form.email.trim().toLowerCase())) errors.email = 'Ingresá un email válido.'
+  if (!Object.values(ROLES).includes(form.role)) errors.role = 'Elegí un rol válido.'
+  if ((!editing || form.password) && form.password.length < 6) errors.password = 'Usá al menos 6 caracteres.'
+  return errors
+}
 
 function toForm(user) {
   return {
@@ -26,11 +37,13 @@ export function UserFormModal({ user, isSelf, onClose, onSubmit }) {
   const [attempted, setAttempted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState('')
-  const validation = adminUsersService.validate(form, user?.id ?? null)
-  const errors = attempted ? validation : {}
+  const [fieldErrors, setFieldErrors] = useState({})
+  const validation = validateUserForm(form, editing)
+  const errors = attempted ? { ...fieldErrors, ...validation } : {}
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
+    setFieldErrors((current) => ({ ...current, [field]: undefined }))
   }
 
   async function handleSubmit(event) {
@@ -40,11 +53,11 @@ export function UserFormModal({ user, isSelf, onClose, onSubmit }) {
     if (Object.keys(validation).length > 0) return
 
     setSaving(true)
-    await wait(400)
     try {
-      onSubmit(form)
+      await onSubmit(form)
     } catch (error) {
-      setServerError(error.message)
+      if (error.field) setFieldErrors({ [error.field]: error.message })
+      else setServerError(error.message)
       setSaving(false)
     }
   }

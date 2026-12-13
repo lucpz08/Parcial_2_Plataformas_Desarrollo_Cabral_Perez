@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { Ban, Flag, PackageSearch, Search } from 'lucide-react'
-import { Badge, Button, Chip, EmptyState, Input } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Badge, Button, Chip, EmptyState, ErrorState, Input } from '@/components/ui'
+import { useLiveApi } from '@/hooks/useLiveApi'
+import { adminApi } from '@/services/api/admin'
 import { formatRelative } from '@/utils/format'
-import { moderationService } from '@/services/moderation'
 import { ListingSummary, TakeDownModal } from './ReportsQueue'
 import styles from './ModerationPage.module.css'
 
 const FLAG_TONES = { price: 'warning', reports: 'danger', seller: 'neutral' }
 
-export function ListingsReview({ adminId }) {
+export function ListingsReview() {
   const [query, setQuery] = useState('')
   const [onlyFlagged, setOnlyFlagged] = useState(true)
   const [takingDown, setTakingDown] = useState(null)
-  const listings = moderationService.getListingsForReview({ query, onlyFlagged })
+  const request = useLiveApi(() => adminApi.moderation.listings({ query, onlyFlagged }), [query, onlyFlagged])
+  const listings = request.data ?? []
 
   return (
     <div className={styles.tabPanel}>
@@ -33,7 +36,11 @@ export function ListingsReview({ adminId }) {
         Se marca el precio cuando supera 1,8 veces o queda por debajo del 40% del precio de referencia del catálogo.
       </p>
 
-      {listings.length === 0 ? (
+      {request.error && !request.data ? (
+        <ErrorState error={request.error} onRetry={request.reload} title="No pudimos cargar las publicaciones" />
+      ) : request.data === undefined ? (
+        <PageLoader />
+      ) : listings.length === 0 ? (
         <EmptyState
           icon={PackageSearch}
           title={onlyFlagged ? 'Ninguna publicación con alertas' : 'Sin resultados'}
@@ -61,7 +68,7 @@ export function ListingsReview({ adminId }) {
         </ul>
       )}
 
-      {takingDown && <TakeDownModal listing={takingDown} adminId={adminId} onClose={() => setTakingDown(null)} />}
+      {takingDown && <TakeDownModal listing={takingDown} onClose={() => setTakingDown(null)} />}
     </div>
   )
 }

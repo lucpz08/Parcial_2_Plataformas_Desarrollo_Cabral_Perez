@@ -4,10 +4,12 @@ import { Ban, Check, ExternalLink, ShieldCheck } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardTile/CardTile'
 import { IntentBadge, ListingStatusBadge } from '@/components/listings/ListingBadges'
 import { getListingPriceLabel } from '@/components/listings/listingPrice'
-import { Avatar, Badge, Button, EmptyState } from '@/components/ui'
+import { PageLoader } from '@/components/layout/PageLoader/PageLoader'
+import { Avatar, Badge, Button, EmptyState, ErrorState } from '@/components/ui'
 import { REPORT_REASON_LABELS } from '@/data/constants'
+import { useLiveApi } from '@/hooks/useLiveApi'
 import { useToast } from '@/hooks/useToast'
-import { moderationService } from '@/services/moderation'
+import { adminApi } from '@/services/api/admin'
 import { formatRelative, pluralize } from '@/utils/format'
 import { ReasonModal } from './ReasonModal'
 import styles from './ModerationPage.module.css'
@@ -44,11 +46,11 @@ export function ListingSummary({ listing }) {
   )
 }
 
-export function TakeDownModal({ listing, adminId, onClose }) {
+export function TakeDownModal({ listing, onClose }) {
   const toast = useToast()
 
-  function confirm(reason) {
-    const { resolvedReports, cancelledClaim } = moderationService.takeDownListing(listing.id, adminId, reason)
+  async function confirm(reason) {
+    const { resolvedReports, cancelledClaim } = await adminApi.moderation.takeDown(listing.id, reason)
     const extra = [
       resolvedReports > 0 && pluralize(resolvedReports, 'denuncia resuelta', 'denuncias resueltas'),
       cancelledClaim && 'se canceló la reserva activa',
@@ -74,19 +76,26 @@ export function TakeDownModal({ listing, adminId, onClose }) {
   )
 }
 
-export function ReportsQueue({ adminId }) {
+export function ReportsQueue() {
   const toast = useToast()
   const [takingDown, setTakingDown] = useState(null)
-  const queue = moderationService.getReportQueue()
+  const request = useLiveApi(() => adminApi.moderation.reports(), [])
+  const queue = request.data ?? []
 
-  function dismiss(listing) {
+  async function dismiss(listing) {
     try {
-      const count = moderationService.dismissReports(listing.id, adminId)
+      const count = await adminApi.moderation.dismissReports(listing.id)
       toast.info(`Descartaste ${pluralize(count, 'denuncia', 'denuncias')}`, 'La publicación sigue activa.')
     } catch (error) {
       toast.error('No se pudo descartar', error.message)
+      request.reload()
     }
   }
+
+  if (request.error && !request.data) {
+    return <ErrorState error={request.error} onRetry={request.reload} title="No pudimos cargar las denuncias" />
+  }
+  if (request.data === undefined) return <PageLoader />
 
   if (queue.length === 0) {
     return <EmptyState icon={ShieldCheck} title="Sin denuncias pendientes" description="La comunidad no reportó publicaciones." />
@@ -131,7 +140,7 @@ export function ReportsQueue({ adminId }) {
         </article>
       ))}
 
-      {takingDown && <TakeDownModal listing={takingDown} adminId={adminId} onClose={() => setTakingDown(null)} />}
+      {takingDown && <TakeDownModal listing={takingDown} onClose={() => setTakingDown(null)} />}
     </div>
   )
 }

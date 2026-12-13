@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ChevronDown, LayoutDashboard, Library, LogOut, RotateCcw, Settings, UserCircle } from 'lucide-react'
-import { Avatar, Badge, ConfirmDialog } from '@/components/ui'
+import { ChevronDown, LayoutDashboard, Library, LogOut, Settings, UserCircle } from 'lucide-react'
+import { Avatar, Badge } from '@/components/ui'
 import { ROLE_LABELS } from '@/data/constants'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/hooks/useToast'
-import { resetDatabase } from '@/services/storage'
 import { cx } from '@/utils/cx'
 import styles from './UserMenu.module.css'
 
@@ -22,7 +21,6 @@ export function UserMenu() {
   const navigate = useNavigate()
   const toast = useToast()
   const [open, setOpen] = useState(false)
-  const [confirmReset, setConfirmReset] = useState(false)
   const menuRef = useRef(null)
 
   useEffect(() => {
@@ -48,12 +46,6 @@ export function UserMenu() {
     logout()
     toast.info('Cerraste sesión', '¡Volvé pronto!')
     navigate('/login')
-  }
-
-  function handleReset() {
-    setConfirmReset(false)
-    resetDatabase()
-    toast.success('Datos restablecidos', 'Se cargaron nuevamente los datos de demostración.')
   }
 
   return (
@@ -94,18 +86,6 @@ export function UserMenu() {
           </div>
 
           <div className={styles.section}>
-            <button
-              type="button"
-              className={styles.item}
-              role="menuitem"
-              onClick={() => {
-                setOpen(false)
-                setConfirmReset(true)
-              }}
-            >
-              <RotateCcw size={18} />
-              Restablecer datos de demo
-            </button>
             <button type="button" className={cx(styles.item, styles.danger)} role="menuitem" onClick={handleLogout}>
               <LogOut size={18} />
               Cerrar sesión
@@ -113,16 +93,6 @@ export function UserMenu() {
           </div>
         </div>
       )}
-
-      <ConfirmDialog
-        open={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        onConfirm={handleReset}
-        title="¿Restablecer los datos?"
-        message="Se van a perder todos los cambios (usuarios, cartas, publicaciones y mensajes) y se cargarán los datos de demostración originales."
-        confirmLabel="Restablecer"
-        danger
-      />
     </div>
   )
 }

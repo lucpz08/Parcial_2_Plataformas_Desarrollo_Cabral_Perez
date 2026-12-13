@@ -20,14 +20,16 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader/PageHeader'
 import { CardTile } from '@/components/cards/CardTile/CardTile'
 import { useToast } from '@/hooks/useToast'
-import { useDatabase } from '@/hooks/useDatabase'
+import { useApi } from '@/hooks/useApi'
+import { cardsApi } from '@/services/api/cards'
 import { CONDITIONS, PROVINCES } from '@/data/constants'
 
 const section = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-sm)' }
 
 export function UiKitPage() {
   const toast = useToast()
-  const { cards } = useDatabase()
+  const cardsRequest = useApi(() => cardsApi.search(), [])
+  const cards = cardsRequest.data ?? []
   const [modalOpen, setModalOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [rating, setRating] = useState(4)
